@@ -183,6 +183,21 @@ def user_headers(regular_user: User) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+@pytest.fixture(autouse=True)
+def _reset_security_state():
+    """Resets in-memory rate limiters and revoked JWT denylist between tests."""
+    from app.core.security.tokens import clear_revoked_tokens
+    from app.routes.core_crud.security.user_routes import login_rate_limiter, register_rate_limiter
+
+    clear_revoked_tokens()
+    login_rate_limiter.reset()
+    register_rate_limiter.reset()
+    yield
+    clear_revoked_tokens()
+    login_rate_limiter.reset()
+    register_rate_limiter.reset()
+
+
 @pytest.fixture()
 def client(db_session: Session, seed_catalogs) -> Generator[TestClient, None, None]:
     """FastAPI TestClient backed by the isolated in-memory SQLite session."""

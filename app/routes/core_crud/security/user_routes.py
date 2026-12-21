@@ -7,19 +7,24 @@ from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.schemas import UserCreate, UserResponse, UserLogin, Token, UserUpdate, UserPasswordUpdate
 from app.services import user_crud, audit_crud
 from app.core.security.hashing import verify_password
-from app.core.security.tokens import create_access_token
+from app.core.security.rate_limit import RateLimiter
+from app.core.security.tokens import create_access_token, revoke_token
 from app.core.dependencies import (
     DEFAULT_USER_ROLE_ID,
     ensure_self_or_admin,
     get_current_user,
+    oauth2_scheme,
     require_admin,
 )
+from app.core.enums import TipoEventoAuditoria
 from app.models.user_models import User
 from app.core.config_core import settings
 
 router = APIRouter()
+login_rate_limiter = RateLimiter(max_requests=20, window_seconds=60)
+register_rate_limiter = RateLimiter(max_requests=10, window_seconds=60)
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=Token, dependencies=[Depends(login_rate_limiter)])
 def login_user(
     form_data: OAuth2PasswordRequestForm = Depends(), 
     remember_me: bool = Query(False),
@@ -52,21 +57,26 @@ def login_user(
         entidad="Usuario",
         entidad_id=user.id_usuario,
         descripcion=f"Inicio de sesión exitoso: {user.email}",
-        tipo_evento_id=5  # Ejecución
+        tipo_evento_id=TipoEventoAuditoria.INICIO_SESION,
     )
     
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/logout")
-def logout_user(current_user: User = Depends(get_current_user), db: Session = Depends(get_pg_db)):
-    """Cierra la sesión del usuario actual (Registro en auditoría)."""
+def logout_user(
+    current_user: User = Depends(get_current_user),
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_pg_db),
+):
+    """Cierra la sesión del usuario actual revocando el JWT y registrando en auditoría."""
+    revoke_token(token)
     audit_crud.log_event(
         db=db,
         user_id=current_user.id_usuario,
         entidad="Usuario",
         entidad_id=current_user.id_usuario,
         descripcion=f"Cierre de sesión exitoso: {current_user.email}",
-        tipo_evento_id=5  # Ejecución/Sesión
+        tipo_evento_id=TipoEventoAuditoria.CIERRE_SESION,
     )
     return {"message": "Sesión cerrada exitosamente"}
 
@@ -75,7 +85,7 @@ def read_user_me(current_user: User = Depends(get_current_user)):
     """Obtiene la información del usuario actual autenticado."""
     return current_user
 
-@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(register_rate_limiter)])
 def register_user(user: UserCreate, db: Session = Depends(get_pg_db)):
     """Registra un nuevo usuario (Público). Siempre asigna rol de Operador por seguridad."""
     db_user = user_crud.get_user_by_email(db, email=user.email)
@@ -95,7 +105,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_pg_db)):
         entidad="Usuario",
         entidad_id=new_user.id_usuario,
         descripcion=f"Registro de nuevo usuario público: {new_user.email}",
-        tipo_evento_id=2  # Creación
+        tipo_evento_id=TipoEventoAuditoria.CREACION_USUARIO,
     )
     
     return new_user

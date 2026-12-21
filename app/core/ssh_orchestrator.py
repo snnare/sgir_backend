@@ -5,6 +5,7 @@ import time
 import paramiko
 from fastapi import HTTPException
 
+from app.core.config_core import settings
 from app.core.enums import TipoAcceso
 from app.core.security.encryption import decrypt_password
 from app.models.infrastructure_models import CredencialAcceso, Servidor
@@ -16,10 +17,26 @@ SSH_POOL: dict[int, paramiko.SSHClient] = {}
 _SSH_POOL_LOCK = threading.Lock()
 
 
+def _apply_host_key_policy(client: paramiko.SSHClient) -> None:
+    """Configura la política de verificación de host keys según Settings."""
+    if settings.SSH_KNOWN_HOSTS_PATH:
+        client.load_host_keys(settings.SSH_KNOWN_HOSTS_PATH)
+    else:
+        client.load_system_host_keys()
+
+    policy = settings.SSH_HOST_KEY_POLICY.lower()
+    if policy == "reject":
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    elif policy == "warning":
+        client.set_missing_host_key_policy(paramiko.WarningPolicy())
+    else:
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+
+
 def ssh_no_legacy(host: str, port: int, user: str, password: str) -> paramiko.SSHClient:
     """Perfil de conexión estándar para sistemas modernos con Keep-Alive."""
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    _apply_host_key_policy(client)
     client.connect(
         hostname=host,
         port=port,
@@ -36,7 +53,7 @@ def ssh_no_legacy(host: str, port: int, user: str, password: str) -> paramiko.SS
 def ssh_legacy(host: str, port: int, user: str, password: str) -> paramiko.SSHClient:
     """Perfil de conexión para sistemas antiguos (RHEL 4/5)."""
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    _apply_host_key_policy(client)
     client.connect(
         hostname=host,
         port=port,

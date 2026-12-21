@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     ]
     LOCAL_BACKUPS_DIR: str = "/tmp/storage/backups"
     DEBUG: bool = False
+    SSH_HOST_KEY_POLICY: str = "auto"  # "reject" | "warning" | "auto"
+    SSH_KNOWN_HOSTS_PATH: str | None = None
 
     # Scheduler
     SCHEDULER_MAX_WORKERS: int = 32

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config_core import settings
 from app.core.enums import RolUsuario
 from app.core.exceptions import AuthenticationException, AuthorizationException
+from app.core.security.tokens import is_token_revoked
 from app.db.postgres.postgres_connection import get_db
 from app.models.user_models import User
 from app.schemas import TokenData
@@ -24,7 +25,8 @@ def get_current_user(db: Session = Depends(get_db), token: str = Depends(oauth2_
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         email: str | None = payload.get("sub")
-        if email is None:
+        jti: str | None = payload.get("jti")
+        if email is None or is_token_revoked(jti):
             raise credentials_exception
         token_data = TokenData(email=email)
     except JWTError:
