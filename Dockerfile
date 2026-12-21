@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
   uv sync --frozen --no-dev
 
 # --- Stage 2: Runtime limpio ---
-FROM python:3.14-slim-bookworm
+FROM docker.io/library/python:3.14-slim-bookworm
 
 # Instalar dependencias de sistema necesarias en tiempo de ejecución
 RUN apt-get update && apt-get install -y --no-install-recommends \

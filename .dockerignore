@@ -1,0 +1,24 @@
+# Version control & local tooling
+.git
+.gitignore
+.agents
+
+# Local Python environments & caches
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Secrets & environment files
+.env
+.env.*
+
+# Tests & documentation
+tests
+documentacion
+*.md
+workflow.txt
+modelo-logico.sql
