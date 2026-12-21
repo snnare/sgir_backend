@@ -1,0 +1,45 @@
+name: SGIR Backend CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  lint-and-test:
+    name: Lint & Unit Tests (Python 3.14)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install WeasyPrint system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libpango-1.0-0 \
+            libpangoft2-1.0-0 \
+            libpangocairo-1.0-0 \
+            libglib2.0-0 \
+            libcairo2 \
+            shared-mime-info
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.14 and dependencies
+        run: |
+          uv python install 3.14
+          uv sync --frozen
+
+      - name: Run Ruff checks
+        run: |
+          uv run ruff check tests/conftest.py tests/unit alembic/env.py
+          uv run ruff check app/ --select F821,E722,F401
+
+      - name: Run isolated pytest suite with coverage
+        run: uv run pytest --cov=app --cov-report=term-missing
