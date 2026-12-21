@@ -1,11 +1,12 @@
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import MonitoreoCreate, MonitoreoResponse
-from app.services import monitoring_persistence_crud, audit_crud
+
 from app.core.dependencies import get_current_user
+from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
+from app.schemas import MonitoreoCreate, MonitoreoResponse
+from app.services import audit_crud, monitoring_persistence_crud
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 

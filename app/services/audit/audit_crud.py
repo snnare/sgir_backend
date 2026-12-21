@@ -1,13 +1,15 @@
 from sqlalchemy.orm import Session
+
 from app.models.audit_model import Bitacora, TipoEventoAuditoria
-from app.schemas import BitacoraCreate, TipoEventoCreate
+from app.schemas import TipoEventoCreate
+
 
 def log_event(
-    db: Session, 
-    user_id: int, 
-    entidad: str, 
-    entidad_id: int, 
-    descripcion: str, 
+    db: Session,
+    user_id: int,
+    entidad: str,
+    entidad_id: int,
+    descripcion: str,
     tipo_evento_id: int
 ) -> Bitacora:
     """

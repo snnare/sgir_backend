@@ -1,7 +1,9 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, BigInteger
-from sqlalchemy.sql import func
-from app.db.postgres.postgres_connection import Base
+from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+
+from app.db.postgres.postgres_connection import Base
+
 
 class TipoEventoAuditoria(Base):
     __tablename__ = "tipo_evento_auditoria"
@@ -15,7 +17,7 @@ class Bitacora(Base):
     id_entidad = Column(BigInteger, nullable=False) # Polimórfico (ID de cualquier tabla)
     descripcion_evento = Column(Text, nullable=False)
     fecha_evento = Column(DateTime(timezone=True), server_default=func.now())
-    
+
     id_usuario = Column(Integer, ForeignKey("usuario.id_usuario"), nullable=False)
     id_tipo_evento = Column(Integer, ForeignKey("tipo_evento_auditoria.id_tipo_evento"), nullable=False)
 

@@ -1,13 +1,16 @@
-from sqlalchemy.orm import Session
 from datetime import datetime
-from app.models.infrastructure_models import InstanciaDBMS, NivelCriticidad
+
+from sqlalchemy.orm import Session
+
 from app.core.dynamic_db_core import get_dynamic_session
-from app.services import get_credencial
-from app.services.monitoring.mysql8.metrics.connectivity_provider import get_group_a_connectivity
-from app.services.monitoring.mysql8.metrics.resource_provider import get_group_b_resources
-from app.services.monitoring.mysql8.metrics.performance_provider import get_group_c_performance
+from app.models.infrastructure_models import InstanciaDBMS, NivelCriticidad
 from app.schemas import MySQL8Metrics
+from app.services import get_credencial
 from app.services.monitoring.mysql5.mysql5_service import get_mysql5_metrics
+from app.services.monitoring.mysql8.metrics.connectivity_provider import get_group_a_connectivity
+from app.services.monitoring.mysql8.metrics.performance_provider import get_group_c_performance
+from app.services.monitoring.mysql8.metrics.resource_provider import get_group_b_resources
+
 
 def get_mysql8_metrics(db: Session) -> MySQL8Metrics:
     """
@@ -25,7 +28,7 @@ def run_mysql8_modular_monitoring(db: Session, id_instancia: int, id_credencial:
     instancia = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == id_instancia).first()
     if not instancia:
         return {"error": "Instancia MySQL 8 no encontrada"}
-        
+
     servidor = instancia.servidor
     if not servidor:
         return {"error": "Servidor no asociado a la instancia"}
@@ -43,18 +46,18 @@ def run_mysql8_modular_monitoring(db: Session, id_instancia: int, id_credencial:
     try:
         # Conexión dinámica (conectamos a 'performance_schema' en MySQL 8 para asegurar que esté en contexto)
         remote_session = get_dynamic_session(
-            servidor, 
-            credencial, 
-            dbms_id=3, 
-            db_name="performance_schema", 
+            servidor,
+            credencial,
+            dbms_id=3,
+            db_name="performance_schema",
             parametros=instancia.parametros_conexion
         )
-        
+
         timestamp = datetime.now()
 
         # Grupo A (Siempre)
         grupo_a = get_group_a_connectivity(remote_session)
-        
+
         grupo_b = None
         if criticidad_id >= 2 and grupo_a.status == "online": # Medio, Alto, Crítico
             grupo_b = get_group_b_resources(remote_session, grupo_a.uptime)

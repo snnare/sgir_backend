@@ -1,7 +1,8 @@
-from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime, time
-from typing import Optional, List
 from decimal import Decimal
+from typing import List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 # --- Catálogos ---
 
@@ -101,7 +102,7 @@ class PoliticaDetalleAssetsResponse(BaseModel):
     frecuencia_horas: int
     retencion_dias: int
     servidores_vinculados: List[ServidorGroupedAssets]
-    
+
     model_config = ConfigDict(from_attributes=True)
 
 class PoliticaResumenGlobalResponse(BaseModel):
@@ -125,21 +126,21 @@ class RespaldoBase(BaseModel):
     fecha_inicio: Optional[datetime] = None
     fecha_fin: Optional[datetime] = None
     fecha_descubrimiento: Optional[datetime] = None
-    
+
     nombre_archivo: Optional[str] = None
     tamano_mb: Optional[Decimal] = None
     hash_integridad: Optional[str] = None
-    
+
     path_fisico_origen: Optional[str] = None
     ubicacion_actual: Optional[str] = "Origen"
     ip_almacenado_actual: Optional[str] = None
     path_fisico_actual: Optional[str] = None
-    
+
     id_base_datos: int
     id_politica: int
     id_credencial: Optional[int] = None
     id_estado_ejecucion: int # 4: Éxito, 5: Fallo
-    
+
     metadata_tecnica: Optional[dict] = None
 
 class RespaldoCreate(RespaldoBase):

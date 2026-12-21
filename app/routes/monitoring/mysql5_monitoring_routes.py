@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.services.monitoring.mysql5.mysql5_service import get_mysql5_metrics, run_mysql5_modular_monitoring
-from app.core.dynamic_db_core import get_dynamic_session
-from app.services import get_servidor, get_credencial
-from app.schemas import MySQL5Metrics, MySQLModularMonitoringResponse
+
 from app.core.dependencies import get_current_user
-from app.models.infrastructure_models import InstanciaDBMS, CredencialAcceso
+from app.core.dynamic_db_core import get_dynamic_session
+from app.db.postgres.postgres_connection import get_db as get_pg_db
+from app.models.infrastructure_models import CredencialAcceso, InstanciaDBMS
+from app.schemas import MySQL5Metrics, MySQLModularMonitoringResponse
+from app.services import get_credencial, get_servidor
+from app.services.monitoring.mysql5.mysql5_service import get_mysql5_metrics, run_mysql5_modular_monitoring
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -20,7 +21,7 @@ def get_full_metrics(id_instancia: int, db: Session = Depends(get_pg_db)):
         InstanciaDBMS.id_instancia == id_instancia,
         InstanciaDBMS.id_dbms == 2
     ).first()
-    
+
     if not instancia:
         raise HTTPException(status_code=404, detail="Instancia MySQL 5 no encontrada o ID incorrecto")
 
@@ -36,7 +37,7 @@ def get_full_metrics(id_instancia: int, db: Session = Depends(get_pg_db)):
 
     if not credencial:
         raise HTTPException(
-            status_code=404, 
+            status_code=404,
             detail=f"No hay credenciales de Base de Datos activas para el servidor {servidor.direccion_ip}"
         )
 
@@ -46,7 +47,7 @@ def get_full_metrics(id_instancia: int, db: Session = Depends(get_pg_db)):
         return metrics
     except Exception as e:
         raise HTTPException(
-            status_code=500, 
+            status_code=500,
             detail=f"Error de monitoreo en {servidor.direccion_ip}:{instancia.puerto} -> {str(e)}"
         )
     finally:
@@ -61,16 +62,16 @@ def monitor_mysql5(servidor_id: int, credencial_id: int, db: Session = Depends(g
     """
     servidor = get_servidor(db, servidor_id)
     credencial = get_credencial(db, credencial_id)
-    
+
     if not servidor or not credencial:
         raise HTTPException(status_code=404, detail="Servidor o credencial no encontrados")
-    
+
     # 1. Crear sesión dinámica
     try:
         remote_db = get_dynamic_session(servidor, credencial)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al conectar al servidor remoto: {str(e)}")
-    
+
     # 2. Extraer métricas
     try:
         metrics = get_mysql5_metrics(remote_db)
@@ -85,9 +86,9 @@ def get_mysql5_modular_metrics(id_instancia: int, id_credencial: int, db: Sessio
     según el nivel de criticidad del servidor registrado.
     """
     result = run_mysql5_modular_monitoring(db, id_instancia, id_credencial)
-    
+
     if "error" in result:
         raise HTTPException(status_code=500, detail=result["error"])
-        
+
     return result
 

@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_user
 from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.schemas import BitacoraResponse
 from app.services import audit_crud
-
-from app.core.dependencies import get_current_user
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 

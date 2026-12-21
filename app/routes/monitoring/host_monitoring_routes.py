@@ -1,18 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app.db.postgres.postgres_connection import get_db
+
 from app.core.dependencies import get_current_user
+from app.core.scheduler_manager import get_scheduler_status, pause_scheduler, resume_scheduler
+from app.db.postgres.postgres_connection import get_db
+from app.models.user_models import User
+from app.services import log_event
 from app.services.monitoring.ssh_service import (
-    run_ssh_monitoring, 
-    get_server_health_status, 
+    LIVE_METRICS_CACHE,
     get_global_health_summary,
+    get_server_health_status,
     run_cron_discovery,
     run_filesystem_discovery,
-    LIVE_METRICS_CACHE
+    run_ssh_monitoring,
 )
-from app.services import log_event
-from app.models.user_models import User
-from app.core.scheduler_manager import pause_scheduler, resume_scheduler, get_scheduler_status
 
 m1_router = APIRouter()
 m2_router = APIRouter()
@@ -68,7 +69,7 @@ def trigger_backup_retention(current_user: User = Depends(get_current_user)):
     """Ejecuta manualmente la política de retención de respaldos. Solo Admin."""
     if current_user.id_rol != 1:
         raise HTTPException(status_code=403, detail="Privilegios insuficientes")
-    
+
     from app.services.monitoring.scheduler_tasks import backup_retention_task
     # Ejecutamos de forma síncrona para que el usuario reciba el resultado
     # Opcionalmente se podría enviar al executor si fuera muy pesada
@@ -121,29 +122,29 @@ def monitor_host_ssh(
     """
     try:
         result = run_ssh_monitoring(db, server_id, cred_id)
-        
+
         if "error" in result:
             raise HTTPException(status_code=404, detail=result["error"])
-        
+
         # Auditoría del evento
         log_event(
-            db, 
+            db,
             user_id=current_user.id_usuario,
-            entidad="Servidor", 
-            entidad_id=server_id, 
+            entidad="Servidor",
+            entidad_id=server_id,
             descripcion=f"Monitoreo SSH ejecutado exitosamente. ID Monitoreo: {result['monitoreo_id']}",
             tipo_evento_id=4 # 4: Ejecución según convención de auditoría
         )
-        
+
         return result
-        
+
     except Exception as e:
         # Auditoría del fallo
         log_event(
-            db, 
+            db,
             user_id=current_user.id_usuario,
-            entidad="Servidor", 
-            entidad_id=server_id, 
+            entidad="Servidor",
+            entidad_id=server_id,
             descripcion=f"Fallo en monitoreo SSH: {str(e)}",
             tipo_evento_id=4
         )

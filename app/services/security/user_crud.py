@@ -1,7 +1,8 @@
 from sqlalchemy.orm import Session
-from app.models.user_models import User, Role
-from app.schemas import UserCreate, RoleCreate, UserUpdate, UserPasswordUpdate
+
 from app.core.security.hashing import get_password_hash, verify_password
+from app.models.user_models import Role, User
+from app.schemas import RoleCreate, UserCreate, UserPasswordUpdate, UserUpdate
 
 
 # CRUD para Roles
@@ -57,13 +58,13 @@ def update_user(db: Session, user_id: int, user_update: UserUpdate) -> User | No
     db_user = get_user(db, user_id)
     if not db_user:
         return None
-    
+
     update_data = user_update.model_dump(exclude_unset=True)
     # Ya no procesamos password aquí por seguridad y requerimiento
-        
+
     for key, value in update_data.items():
         setattr(db_user, key, value)
-        
+
     db.commit()
     db.refresh(db_user)
     return db_user
@@ -76,11 +77,11 @@ def update_user_password(db: Session, user_id: int, password_update: UserPasswor
     db_user = get_user(db, user_id)
     if not db_user:
         return None
-    
+
     # Verificar contraseña anterior
     if not verify_password(password_update.old_password, db_user.password_hash):
         return False
-        
+
     # Actualizar con nuevo hash
     db_user.password_hash = get_password_hash(password_update.new_password)
     db.commit()
@@ -90,12 +91,12 @@ def update_user_by_email(db: Session, email: str, user_update: UserUpdate) -> Us
     db_user = get_user_by_email(db, email)
     if not db_user:
         return None
-    
+
     update_data = user_update.model_dump(exclude_unset=True)
-        
+
     for key, value in update_data.items():
         setattr(db_user, key, value)
-        
+
     db.commit()
     db.refresh(db_user)
     return db_user

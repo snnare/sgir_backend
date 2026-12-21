@@ -1,6 +1,8 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.schemas import MySQLConnectivityMetrics
+
 
 def get_group_a_connectivity(db: Session) -> MySQLConnectivityMetrics:
     """
@@ -62,7 +64,7 @@ def get_group_a_connectivity(db: Session) -> MySQLConnectivityMetrics:
             max_connections=max_conn,
             connection_usage_percent=conn_usage
         )
-    except Exception as e:
+    except Exception:
         # Fallback si information_schema no está totalmente accesible o configurado
         return MySQLConnectivityMetrics(
             status="error",

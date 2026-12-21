@@ -1,15 +1,32 @@
 from typing import Any, Optional
+
 from sqlalchemy.orm import Session, joinedload
-from app.models.infrastructure_models import Servidor, CredencialAcceso, InstanciaDBMS, BaseDeDatos, NivelCriticidad, TipoAcceso, DBMS, ServidorParticion
-from app.models.user_models import UserStatus
-from app.schemas  import (
-    ServidorCreate, ServidorUpdate, 
-    CredencialCreate, CredencialUpdate,
-    InstanciaCreate, InstanciaUpdate, BaseDatosCreate,
-    NivelCriticidadCreate, TipoAccesoCreate, DBMSCreate,
-    ServidorParticionCreate
-)
+
 from app.core.security.encryption import encrypt_password
+from app.models.infrastructure_models import (
+    DBMS,
+    BaseDeDatos,
+    CredencialAcceso,
+    InstanciaDBMS,
+    NivelCriticidad,
+    Servidor,
+    ServidorParticion,
+    TipoAcceso,
+)
+from app.models.user_models import UserStatus
+from app.schemas import (
+    BaseDatosCreate,
+    CredencialCreate,
+    CredencialUpdate,
+    DBMSCreate,
+    InstanciaCreate,
+    InstanciaUpdate,
+    NivelCriticidadCreate,
+    ServidorCreate,
+    ServidorParticionCreate,
+    ServidorUpdate,
+    TipoAccesoCreate,
+)
 
 # --- CRUD Nivel Criticidad ---
 
@@ -78,7 +95,7 @@ def create_servidor(db: Session, servidor: ServidorCreate) -> Servidor | None:
     # Validar si la IP ya existe
     if get_servidor_by_ip(db, servidor.direccion_ip):
         return None
-    
+
     db_servidor: Servidor = Servidor(**servidor.model_dump())
     db.add(db_servidor)
     db.commit()
@@ -89,11 +106,11 @@ def update_servidor(db: Session, servidor_id: int, servidor_update: ServidorUpda
     db_servidor = get_servidor(db, servidor_id)
     if not db_servidor:
         return None
-    
+
     update_data = servidor_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setattr(db_servidor, key, value)
-    
+
     db.commit()
     db.refresh(db_servidor)
     return db_servidor
@@ -207,7 +224,7 @@ def search_bases_de_datos(db: Session, query: str) -> list[dict]:
      .join(DBMS, InstanciaDBMS.id_dbms == DBMS.id_dbms)\
      .join(UserStatus, BaseDeDatos.id_estado_bd == UserStatus.id_estado)\
      .filter(BaseDeDatos.nombre_base.ilike(f"%{query}%")).all()
-    
+
     return [
         {
             "id_base_datos": r.id_base_datos,
@@ -240,7 +257,7 @@ def filter_bases_de_datos(db: Session, nombre: Optional[str] = None, ip: Optiona
         query_obj = query_obj.filter(Servidor.direccion_ip.ilike(f"%{ip}%"))
 
     resultados = query_obj.all()
-    
+
     return [
         {
             "id_base_datos": r.id_base_datos,
@@ -259,7 +276,7 @@ def get_global_inventory(db: Session) -> list[dict]:
     Agrupa las bases de datos por instancia de servidor.
     """
     from app.models.infrastructure_models import NivelCriticidad
-    
+
     query = db.query(
         Servidor.id_servidor,
         Servidor.nombre_servidor,
@@ -281,14 +298,14 @@ def get_global_inventory(db: Session) -> list[dict]:
      .order_by(Servidor.nombre_servidor, InstanciaDBMS.nombre_instancia)
 
     resultados = query.all()
-    
+
     # Agrupación por instancia
     inventory_map = {}
-    
+
     for r in resultados:
         # La llave del grupo es la instancia única
         key = f"S{r.id_servidor}-I{r.id_instancia}"
-        
+
         if key not in inventory_map:
             inventory_map[key] = {
                 "id_instancia": r.id_instancia,
@@ -299,7 +316,7 @@ def get_global_inventory(db: Session) -> list[dict]:
                 "criticidad": r.nombre_nivel,
                 "bases_de_datos": []
             }
-        
+
         # Si hay una base de datos vinculada, la añadimos a la lista
         if r.nombre_base:
             inventory_map[key]["bases_de_datos"].append({
@@ -360,14 +377,14 @@ def update_credencial(db: Session, id_credencial: int, credencial_update: Creden
     db_credencial = get_credencial(db, id_credencial)
     if not db_credencial:
         return None
-    
+
     update_data = credencial_update.model_dump(exclude_unset=True)
     if "password" in update_data:
         update_data["password_hash"] = encrypt_password(update_data.pop("password"))
-        
+
     for key, value in update_data.items():
         setattr(db_credencial, key, value)
-        
+
     db.commit()
     db.refresh(db_credencial)
     return db_credencial

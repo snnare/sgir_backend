@@ -1,11 +1,13 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import AlertaCreate, AlertaResponse
-from app.services import monitoring_persistence_crud, audit_crud
+
 from app.core.dependencies import get_current_user
+from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
+from app.schemas import AlertaCreate, AlertaResponse
+from app.services import audit_crud, monitoring_persistence_crud
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -49,7 +51,7 @@ def resolve_alert(alerta_id: int, db: Session = Depends(get_pg_db), current_user
     db_alerta = monitoring_persistence_crud.resolve_alert(db, alerta_id)
     if not db_alerta:
         raise HTTPException(status_code=404, detail="Alerta no encontrada")
-    
+
     audit_crud.log_event(
         db=db,
         user_id=current_user.id_usuario,

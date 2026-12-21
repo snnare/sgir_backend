@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException
+from icmplib import ping
+from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.core.dependencies import get_current_user
 from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
-from pydantic import BaseModel
-from icmplib import ping
 
 router = APIRouter(prefix="/health", tags=["Health Checks"])
 

@@ -1,13 +1,16 @@
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-from app.schemas import MySQL5Metrics
 from datetime import datetime
-from app.models.infrastructure_models import InstanciaDBMS, NivelCriticidad
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.core.dynamic_db_core import get_dynamic_session
+from app.models.infrastructure_models import InstanciaDBMS, NivelCriticidad
+from app.schemas import MySQL5Metrics
 from app.services import get_credencial
 from app.services.monitoring.mysql5.metrics.connectivity_provider import get_group_a_connectivity
-from app.services.monitoring.mysql5.metrics.resource_provider import get_group_b_resources
 from app.services.monitoring.mysql5.metrics.performance_provider import get_group_c_performance
+from app.services.monitoring.mysql5.metrics.resource_provider import get_group_b_resources
+
 
 def get_mysql5_metrics(db: Session) -> MySQL5Metrics:
     """
@@ -34,18 +37,18 @@ def get_mysql5_metrics(db: Session) -> MySQL5Metrics:
             'Innodb_row_lock_waits'
         )
     """)).fetchall()
-    
+
     stats = {row[0]: row[1] for row in status_result}
 
     # 3. Obtener Variables (Límites)
     vars_result = db.execute(text("SHOW VARIABLES LIKE 'max_connections'")).fetchone()
     max_conn = int(vars_result[1]) if vars_result else 1
- 
+
     # 4. Cálculos
     uptime = int(stats.get('Uptime', 0))
     questions = int(stats.get('Questions', 0))
     threads_connected = int(stats.get('Threads_connected', 0))
-    
+
     qps = round(questions / uptime, 2) if uptime > 0 else 0.0
     conn_usage = round((threads_connected / max_conn) * 100, 2)
 
@@ -87,7 +90,7 @@ def run_mysql5_modular_monitoring(db: Session, id_instancia: int, id_credencial:
     instancia = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == id_instancia).first()
     if not instancia:
         return {"error": "Instancia MySQL 5 no encontrada"}
-        
+
     servidor = instancia.servidor
     if not servidor:
         return {"error": "Servidor no asociado a la instancia"}
@@ -105,18 +108,18 @@ def run_mysql5_modular_monitoring(db: Session, id_instancia: int, id_credencial:
     try:
         # Conexión dinámica (para evitar error 1049, conectamos a 'information_schema')
         remote_session = get_dynamic_session(
-            servidor, 
-            credencial, 
-            dbms_id=2, 
-            db_name="information_schema", 
+            servidor,
+            credencial,
+            dbms_id=2,
+            db_name="information_schema",
             parametros=instancia.parametros_conexion
         )
-        
+
         timestamp = datetime.now()
 
         # Grupo A (Siempre)
         grupo_a = get_group_a_connectivity(remote_session)
-        
+
         grupo_b = None
         if criticidad_id >= 2 and grupo_a.status == "online": # Medio, Alto, Crítico
             grupo_b = get_group_b_resources(remote_session, grupo_a.uptime)

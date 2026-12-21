@@ -1,11 +1,13 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import ServidorParticionCreate, ServidorParticionResponse
-from app.services import infrastructure_crud, audit_crud
+
 from app.core.dependencies import get_current_user
+from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
+from app.schemas import ServidorParticionCreate, ServidorParticionResponse
+from app.services import audit_crud, infrastructure_crud
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -14,9 +16,9 @@ def create_particion(particion: ServidorParticionCreate, db: Session = Depends(g
     # Validar que el servidor exista
     if not infrastructure_crud.get_servidor(db, particion.id_servidor):
         raise HTTPException(status_code=404, detail="Servidor no encontrado")
-        
+
     new_particion = infrastructure_crud.create_particion(db, particion)
-    
+
     # Auditoría
     audit_crud.log_event(
         db=db,
@@ -34,8 +36,8 @@ def read_particiones_by_servidor(servidor_id: int, db: Session = Depends(get_pg_
 
 @router.post("/register-upsert", response_model=ServidorParticionResponse)
 def register_particion_upsert(
-    particion: ServidorParticionCreate, 
-    db: Session = Depends(get_pg_db), 
+    particion: ServidorParticionCreate,
+    db: Session = Depends(get_pg_db),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -44,9 +46,9 @@ def register_particion_upsert(
     """
     if not infrastructure_crud.get_servidor(db, particion.id_servidor):
         raise HTTPException(status_code=404, detail="Servidor no encontrado")
-        
+
     result = infrastructure_crud.register_partition_upsert(db, particion)
-    
+
     audit_crud.log_event(
         db=db,
         user_id=current_user.id_usuario,
@@ -61,7 +63,7 @@ def register_particion_upsert(
 def delete_particion(id_particion: int, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
     if not infrastructure_crud.delete_particion(db, id_particion):
         raise HTTPException(status_code=404, detail="Partición no encontrada")
-    
+
     # Auditoría
     audit_crud.log_event(
         db=db,

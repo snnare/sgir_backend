@@ -1,31 +1,32 @@
 from fastapi import APIRouter
 
-# Importaciones desde subcarpetas organizadas
-from .security.user_routes import router as user_router
-from .security.rol_usuario_routes import router as role_router
-from .audit.tipo_evento_auditoria_routes import router as tipo_evento_router
 from .audit.bitacora_routes import router as bitacora_router
-from .catalogs.nivel_criticidad_routes import router as nivel_criticidad_router
-from .catalogs.tipo_acceso_routes import router as tipo_acceso_router
-from .infrastructure.servidor_routes import router as servidor_router
-from .infrastructure.servidor_particion_routes import router as servidor_particion_router
-from .infrastructure.credencial_acceso_routes import router as credencial_router
-from .infrastructure.dbms_routes import router as dbms_router
-from .infrastructure.instancia_routes import router as instancia_router
-from .infrastructure.base_de_datos_routes import router as base_de_datos_router
-from .infrastructure.conexion_routes import router as conexion_router
-from .backups.tipo_respaldo_routes import router as tipo_respaldo_router
-from .backups.tipo_almacenamiento_routes import router as tipo_almacenamiento_router
-from .backups.ruta_respaldo_routes import router as ruta_respaldo_router
-from .backups.politica_respaldo_routes import router as politica_respaldo_router
+from .audit.tipo_evento_auditoria_routes import router as tipo_evento_router
 from .backups.asignacion_politica_routes import router as asignacion_politica_router
+from .backups.politica_respaldo_routes import router as politica_respaldo_router
 from .backups.respaldo_routes import router as respaldo_router
-from .catalogs.tipo_metrica_routes import router as tipo_metrica_router
+from .backups.ruta_respaldo_routes import router as ruta_respaldo_router
+from .backups.tipo_almacenamiento_routes import router as tipo_almacenamiento_router
+from .backups.tipo_respaldo_routes import router as tipo_respaldo_router
+from .catalogs.alerta_routes import router as alerta_router
+from .catalogs.estado_general_routes import router as estado_general_router
 from .catalogs.metrica_routes import router as metrica_router
 from .catalogs.monitoreo_routes import router as monitoreo_router
 from .catalogs.nivel_alerta_routes import router as nivel_alerta_router
-from .catalogs.alerta_routes import router as alerta_router
-from .catalogs.estado_general_routes import router as estado_general_router
+from .catalogs.nivel_criticidad_routes import router as nivel_criticidad_router
+from .catalogs.tipo_acceso_routes import router as tipo_acceso_router
+from .catalogs.tipo_metrica_routes import router as tipo_metrica_router
+from .infrastructure.base_de_datos_routes import router as base_de_datos_router
+from .infrastructure.conexion_routes import router as conexion_router
+from .infrastructure.credencial_acceso_routes import router as credencial_router
+from .infrastructure.dbms_routes import router as dbms_router
+from .infrastructure.instancia_routes import router as instancia_router
+from .infrastructure.servidor_particion_routes import router as servidor_particion_router
+from .infrastructure.servidor_routes import router as servidor_router
+from .security.rol_usuario_routes import router as role_router
+
+# Importaciones desde subcarpetas organizadas
+from .security.user_routes import router as user_router
 
 router = APIRouter(prefix="/crud")
 

@@ -1,6 +1,8 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.schemas import MySQLConnectivityMetrics
+
 
 def get_group_a_connectivity(db: Session) -> MySQLConnectivityMetrics:
     """

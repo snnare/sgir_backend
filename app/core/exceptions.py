@@ -1,5 +1,7 @@
 from typing import Any, Dict, Optional
+
 from fastapi import status
+
 
 class SGIRBaseException(Exception):
     """Excepción base para toda la lógica de negocio de la aplicación SGIR."""

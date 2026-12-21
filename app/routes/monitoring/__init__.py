@@ -1,11 +1,15 @@
 from fastapi import APIRouter
+
+from .db_monitoring_routes import router as db_router
+from .host_monitoring_routes import m1_router as host_m1_router
+from .host_monitoring_routes import m2_router as host_m2_router
+from .host_monitoring_routes import m3_router as host_m3_router
+from .inventory_discovery_routes import m2_router as inventory_m2_router
+from .inventory_discovery_routes import m3_router as inventory_m3_router
+from .mongodb_monitoring_routes import router as mongodb_router
 from .mysql5_monitoring_routes import router as mysql5_router
 from .mysql8_monitoring_routes import router as mysql8_router
-from .mongodb_monitoring_routes import router as mongodb_router
 from .oracle_monitoring_routes import router as oracle_router
-from .inventory_discovery_routes import m2_router as inventory_m2_router, m3_router as inventory_m3_router
-from .host_monitoring_routes import m1_router as host_m1_router, m2_router as host_m2_router, m3_router as host_m3_router
-from .db_monitoring_routes import router as db_router
 
 m1_router = APIRouter(prefix="/m1")
 m2_router = APIRouter(prefix="/m2")

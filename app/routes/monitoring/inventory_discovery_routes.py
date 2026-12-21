@@ -1,19 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.services import sync_databases_inventory
-from app.services.monitoring.ssh_service import (
-    run_integrated_file_discovery, 
-    run_server_integrated_file_discovery,
-    run_custom_server_integrated_file_discovery
-)
-from app.core.dependencies import get_current_user
-from app.models.user_models import User
-from sqlalchemy import func
-from app.models.infrastructure_models import BaseDeDatos
-from app.services import infrastructure_crud
-from app.schemas.infrastructure.infrastructure_schemas import GlobalAssetResponse
 from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_user
+from app.db.postgres.postgres_connection import get_db as get_pg_db
+from app.models.infrastructure_models import BaseDeDatos
+from app.models.user_models import User
+from app.schemas.infrastructure.infrastructure_schemas import GlobalAssetResponse
+from app.services import infrastructure_crud, sync_databases_inventory
+from app.services.monitoring.ssh_service import (
+    run_custom_server_integrated_file_discovery,
+    run_integrated_file_discovery,
+    run_server_integrated_file_discovery,
+)
 
 m2_router = APIRouter(dependencies=[Depends(get_current_user)])
 m3_router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -44,18 +45,21 @@ def discover_server_assets(
     """
     Auto-descubre instancias de Oracle en caliente y sincroniza todas las bases de datos de este servidor.
     """
-    from app.services.infrastructure.inventory_sync_service import discover_and_register_oracle_instances, sync_databases_inventory
-    from app.models.infrastructure_models import InstanciaDBMS, CredencialAcceso
-    
+    from app.models.infrastructure_models import CredencialAcceso, InstanciaDBMS
+    from app.services.infrastructure.inventory_sync_service import (
+        discover_and_register_oracle_instances,
+        sync_databases_inventory,
+    )
+
     # 1. Ejecutar pre-escaneo de Oracle
     discover_and_register_oracle_instances(db, servidor_id)
-    
+
     # 2. Sincronizar todas las instancias activas de este servidor
     instancias = db.query(InstanciaDBMS).filter(
         InstanciaDBMS.id_servidor == servidor_id,
         InstanciaDBMS.id_estado_instancia == 1
     ).all()
-    
+
     detalles = []
     total_creadas = 0
     for inst in instancias:
@@ -65,7 +69,7 @@ def discover_server_assets(
             CredencialAcceso.id_tipo_acceso == 2,
             CredencialAcceso.id_estado_credencial == 1
         ).first()
-        
+
         if cred:
             res = sync_databases_inventory(db, inst.id_instancia, cred.id_credencial)
             if isinstance(res, dict) and "error" not in res:
@@ -88,7 +92,7 @@ def discover_server_assets(
                 "status": "skipped",
                 "error": "No se encontró credencial DB Native activa para el servidor"
             })
-            
+
     return {
         "status": "success",
         "servidor_id": servidor_id,
@@ -109,8 +113,8 @@ def discover_and_sync(instancia_id: int, credencial_id: int, db: Session = Depen
 
 @m3_router.post("/discover-backups/{instancia_id}/{credencial_id}/{ruta_id}")
 def discover_integrated_backups(
-    instancia_id: int, 
-    credencial_id: int, 
+    instancia_id: int,
+    credencial_id: int,
     ruta_id: int,
     db: Session = Depends(get_pg_db),
     current_user: User = Depends(get_current_user)

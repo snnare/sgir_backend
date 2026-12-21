@@ -1,6 +1,8 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.schemas import MySQLPerformanceMetrics
+
 
 def get_group_c_performance(db: Session) -> MySQLPerformanceMetrics:
     """

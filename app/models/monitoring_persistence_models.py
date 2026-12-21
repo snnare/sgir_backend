@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Numeric, Text, BigInteger
-from sqlalchemy.sql import func
+from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+
 from app.db.postgres.postgres_connection import Base
 
 # --- Catálogos de Monitoreo ---
@@ -23,7 +24,7 @@ class Monitoreo(Base):
     id_monitoreo = Column(BigInteger, primary_key=True, index=True)
     fecha_inicio = Column(DateTime(timezone=True), server_default=func.now())
     fecha_fin = Column(DateTime(timezone=True), nullable=True)
-    
+
     id_servidor = Column(Integer, ForeignKey("servidor.id_servidor", ondelete="CASCADE"), nullable=False)
     id_estado_monitoreo = Column(Integer, ForeignKey("estado_general.id_estado"), nullable=False)
 
@@ -36,7 +37,7 @@ class Metrica(Base):
     id_metrica = Column(BigInteger, primary_key=True, index=True)
     valor = Column(Numeric(10, 2), nullable=False)
     fecha_registro = Column(DateTime(timezone=True), server_default=func.now())
-    
+
     id_monitoreo = Column(BigInteger, ForeignKey("monitoreo.id_monitoreo", ondelete="CASCADE"), nullable=False)
     id_tipo_metrica = Column(Integer, ForeignKey("tipo_metrica.id_tipo_metrica"), nullable=False)
 
@@ -47,7 +48,7 @@ class Alerta(Base):
     id_alerta = Column(BigInteger, primary_key=True, index=True)
     descripcion = Column(Text, nullable=False)
     fecha_alerta = Column(DateTime(timezone=True), server_default=func.now())
-    
+
     id_servidor = Column(Integer, ForeignKey("servidor.id_servidor", ondelete="CASCADE"), nullable=False)
     id_monitoreo = Column(BigInteger, ForeignKey("monitoreo.id_monitoreo"), nullable=True)
     id_nivel_alerta = Column(Integer, ForeignKey("nivel_alerta.id_nivel_alerta"), nullable=False)

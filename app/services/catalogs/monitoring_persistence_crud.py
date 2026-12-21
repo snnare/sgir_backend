@@ -1,11 +1,9 @@
-from sqlalchemy.orm import Session
-from app.models.monitoring_persistence_models import Monitoreo, Metrica, Alerta, TipoMetrica, NivelAlerta
-from app.schemas import (
-    MonitoreoCreate, MetricaCreate, AlertaCreate,
-    TipoMetricaCreate, NivelAlertaCreate
-)
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import delete
+
+from sqlalchemy.orm import Session
+
+from app.models.monitoring_persistence_models import Alerta, Metrica, Monitoreo, NivelAlerta, TipoMetrica
+from app.schemas import AlertaCreate, MetricaCreate, MonitoreoCreate, NivelAlertaCreate, TipoMetricaCreate
 
 # --- CRUD Tipo Metrica ---
 
@@ -52,14 +50,14 @@ def delete_nivel_alerta(db: Session, id_nivel: int) -> bool:
 def purge_old_monitoring_data(db: Session, days: int = 30) -> dict:
     """Elimina métricas y sesiones de monitoreo más antiguas que N días."""
     threshold = datetime.now(timezone.utc) - timedelta(days=days)
-    
-    # 1. Borrar métricas antiguas (Cascada manejará la relación si está configurada, 
+
+    # 1. Borrar métricas antiguas (Cascada manejará la relación si está configurada,
     # pero lo hacemos explícito para seguridad)
     deleted_metrics = db.query(Metrica).filter(Metrica.fecha_registro < threshold).delete()
-    
+
     # 2. Borrar sesiones de monitoreo antiguas
     deleted_sessions = db.query(Monitoreo).filter(Monitoreo.fecha_inicio < threshold).delete()
-    
+
     db.commit()
     return {
         "deleted_metrics": deleted_metrics,
@@ -123,7 +121,7 @@ def get_alerts_summary(db: Session):
     """Retorna un conteo de alertas activas por nivel."""
     from sqlalchemy import func
     return db.query(
-        Alerta.id_nivel_alerta, 
+        Alerta.id_nivel_alerta,
         func.count(Alerta.id_alerta)
     ).filter(Alerta.id_estado_alerta == 6).group_by(Alerta.id_nivel_alerta).all()
 

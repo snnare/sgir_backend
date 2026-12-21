@@ -1,5 +1,6 @@
-from decimal import Decimal
 import shlex
+from decimal import Decimal
+
 
 def execute_command(client, command: str) -> str:
     stdin, stdout, stderr = client.exec_command(command)
@@ -13,7 +14,7 @@ def get_metrics_modern(client, partition_paths: list[str] = None) -> dict:
         partition_paths = ["/"]
 
     metrics = {}
-    
+
     # CPU: % uso sumando user y system
     cpu_cmd = "top -bn1 | grep 'Cpu(s)' | awk '{print $2 + $4}' | sed 's/,/./'"
     # RAM: % uso
@@ -22,13 +23,13 @@ def get_metrics_modern(client, partition_paths: list[str] = None) -> dict:
     try:
         val = float(execute_command(client, cpu_cmd))
         metrics['CPU_Usage'] = Decimal(str(round(val, 2)))
-    except:
+    except Exception:
         metrics['CPU_Usage'] = Decimal("0.0")
 
     try:
         val = float(execute_command(client, ram_cmd))
         metrics['RAM_Usage'] = Decimal(str(round(val, 2)))
-    except:
+    except Exception:
         metrics['RAM_Usage'] = Decimal("0.0")
 
     # Disco: Procesar cada partición
@@ -38,14 +39,14 @@ def get_metrics_modern(client, partition_paths: list[str] = None) -> dict:
         try:
             val = float(execute_command(client, disk_cmd))
             metrics[f'Disk_Usage({path})'] = Decimal(str(round(val, 2)))
-        except:
+        except Exception:
             metrics[f'Disk_Usage({path})'] = Decimal("0.0")
 
     # Uptime universal
     try:
         val = float(execute_command(client, "awk '{print $1/86400}' /proc/uptime").replace(',', '.'))
         metrics['Uptime'] = Decimal(str(round(val, 2)))
-    except:
+    except Exception:
         metrics['Uptime'] = Decimal("0.0")
 
     return metrics
@@ -58,7 +59,7 @@ def get_metrics_legacy(client, partition_paths: list[str] = None) -> dict:
         partition_paths = ["/"]
 
     metrics = {}
-    
+
     # CPU: En legacy top -bn1 suele tener el formato diferente
     cpu_cmd = "top -bn1 | grep 'Cpu(s)' | awk '{print $2}' | sed 's/%us,//' | sed 's/,/./'"
     # RAM: free -m es más seguro en legacy
@@ -67,13 +68,13 @@ def get_metrics_legacy(client, partition_paths: list[str] = None) -> dict:
     try:
         val = float(execute_command(client, cpu_cmd))
         metrics['CPU_Usage'] = Decimal(str(round(val, 2)))
-    except:
+    except Exception:
         metrics['CPU_Usage'] = Decimal("0.0")
 
     try:
         val = float(execute_command(client, ram_cmd))
         metrics['RAM_Usage'] = Decimal(str(round(val, 2)))
-    except:
+    except Exception:
         metrics['RAM_Usage'] = Decimal("0.0")
 
     # Disco: Procesar cada partición
@@ -83,13 +84,13 @@ def get_metrics_legacy(client, partition_paths: list[str] = None) -> dict:
         try:
             val = float(execute_command(client, disk_cmd))
             metrics[f'Disk_Usage({path})'] = Decimal(str(round(val, 2)))
-        except:
+        except Exception:
             metrics[f'Disk_Usage({path})'] = Decimal("0.0")
 
     try:
         val = float(execute_command(client, "awk '{print $1/86400}' /proc/uptime").replace(',', '.'))
         metrics['Uptime'] = Decimal(str(round(val, 2)))
-    except:
+    except Exception:
         metrics['Uptime'] = Decimal("0.0")
 
     return metrics

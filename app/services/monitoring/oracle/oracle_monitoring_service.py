@@ -1,54 +1,57 @@
-from sqlalchemy.orm import Session
 from datetime import datetime
+
+from sqlalchemy.orm import Session
+
 from app.core.dynamic_db_core import get_dynamic_session
 from app.models.infrastructure_models import InstanciaDBMS
 from app.services.monitoring.oracle.metrics.connectivity_provider import get_group_a_connectivity
-from app.services.monitoring.oracle.metrics.resource_provider import get_group_b_resources
 from app.services.monitoring.oracle.metrics.performance_provider import get_group_c_performance
+from app.services.monitoring.oracle.metrics.resource_provider import get_group_b_resources
+
 
 def run_oracle_modular_monitoring(db: Session, id_instancia: int, id_credencial: int) -> dict:
     # 1. Obtener Metadatos del Servidor e Instancia
     instancia = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == id_instancia).first()
     if not instancia:
         return {"error": "Instancia no encontrada"}
-    
+
     servidor = instancia.servidor
     criticidad_id = servidor.id_nivel_criticidad # 1: Bajo, 2: Medio, 3: Alto, 4: Crítico
-    
+
     # Obtener el nombre del nivel de criticidad manualmente para evitar problemas de relación
     from app.models.infrastructure_models import NivelCriticidad
     criticidad_obj = db.query(NivelCriticidad).filter(NivelCriticidad.id_nivel_criticidad == criticidad_id).first()
     criticidad_nombre = criticidad_obj.nombre_nivel if criticidad_obj else "Desconocido"
-    
+
     # 2. Conexión Dinámica a Oracle
     # Reutilizamos la credencial pasada por el endpoint
     from app.services import get_credencial
     credencial = get_credencial(db, id_credencial)
-    
+
     remote_session = None
     try:
         remote_session = get_dynamic_session(
-            servidor, 
-            credencial, 
-            dbms_id=4, 
-            db_name=instancia.nombre_instancia, 
+            servidor,
+            credencial,
+            dbms_id=4,
+            db_name=instancia.nombre_instancia,
             parametros=instancia.parametros_conexion
         )
-        
+
         # 3. Recolección Modular basada en Criticidad
         timestamp = datetime.now()
-        
+
         # Grupo A (Siempre se ejecuta)
         grupo_a = get_group_a_connectivity(remote_session)
-        
+
         grupo_b = None
         if criticidad_id >= 2: # Medio, Alto, Crítico
             grupo_b = get_group_b_resources(remote_session)
-            
+
         grupo_c = None
         if criticidad_id >= 3: # Alto, Crítico
             grupo_c = get_group_c_performance(remote_session)
-            
+
         return {
             "id_instancia": id_instancia,
             "id_servidor": servidor.id_servidor,
@@ -58,37 +61,37 @@ def run_oracle_modular_monitoring(db: Session, id_instancia: int, id_credencial:
             "grupo_b": grupo_b,
             "grupo_c": grupo_c
         }
-        
+
     except Exception as e:
         error_str = str(e)
         print(f"[ORACLE FALLBACK] Conexión TCP estándar falló: {error_str}. Intentando fallback vía SSH...")
-        
+
         try:
-            from app.models.infrastructure_models import CredencialAcceso
-            from app.core.ssh_orchestrator import get_ssh_connection
             from app.core.security.encryption import decrypt_password
-            
+            from app.core.ssh_orchestrator import get_ssh_connection
+            from app.models.infrastructure_models import CredencialAcceso
+
             # Buscar credencial SSH activa (id_tipo_acceso == 1)
             ssh_cred = db.query(CredencialAcceso).filter(
                 CredencialAcceso.id_servidor == servidor.id_servidor,
                 CredencialAcceso.id_tipo_acceso == 1,
                 CredencialAcceso.id_estado_credencial == 1
             ).first()
-            
+
             if not ssh_cred:
                 return {"error": f"Fallo en conexión TCP Oracle ({error_str}) y no se encontró credencial SSH activa para fallback."}
-            
+
             # Obtener cliente SSH del pool global
             ssh_client = get_ssh_connection(servidor, ssh_cred)
-            
+
             # Descifrar credenciales de BD
             db_user = credencial.usuario
             db_password = decrypt_password(credencial.password_hash)
-            
+
             # Obtener SID
             params = instancia.parametros_conexion or {}
             sid = params.get("sid") or "ORCL"
-            
+
             # Comando PL/SQL unificado vía sqlplus ejecutado de forma remota
             # Entra a /home/oracle, ejecuta source .bash_profile y exporta el ORACLE_SID
             cmd = f"""cd /home/oracle && source .bash_profile
@@ -198,18 +201,18 @@ EOF
             stdin, stdout, stderr = ssh_client.exec_command(cmd, timeout=15)
             out = stdout.read().decode('utf-8').strip()
             err = stderr.read().decode('utf-8').strip()
-            
+
             metric_line = None
             for line in out.splitlines():
                 line = line.strip()
                 if line.count('|') == 9:
                     metric_line = line
                     break
-                    
+
             if not metric_line:
                 error_msg = err if err else f"Salida inesperada de sqlplus: {out}"
                 return {"error": f"Fallo en monitoreo de fallback vía SSH para Oracle: {error_msg}"}
-                
+
             parts = metric_line.split('|')
             active_conn = int(parts[0])
             max_conn = int(parts[1])
@@ -221,7 +224,7 @@ EOF
             slow_queries = int(parts[7])
             resp_time = float(parts[8])
             cpu_percent = float(parts[9])
-            
+
             return {
                 "id_instancia": id_instancia,
                 "id_servidor": servidor.id_servidor,
@@ -245,10 +248,10 @@ EOF
                     "cpu_usage_percent": cpu_percent
                 } if criticidad_id >= 3 else None
             }
-            
+
         except Exception as ssh_err:
             return {"error": f"Fallo en monitoreo Oracle TCP ({error_str}) y Fallo en fallback SSH ({str(ssh_err)})"}
-            
+
     finally:
         if remote_session:
             remote_session.close()

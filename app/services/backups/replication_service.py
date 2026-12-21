@@ -1,15 +1,16 @@
-import os
 import hashlib
-from decimal import Decimal
+import logging
+import os
 from datetime import datetime
-from sqlalchemy.orm import Session
+
 from fastapi import HTTPException
-from app.models.backup_models import Respaldo, RutaRespaldo, TipoAlmacenamiento
-from app.models.infrastructure_models import Servidor, CredencialAcceso, BaseDeDatos, InstanciaDBMS
-from app.models.audit_model import Bitacora
+from sqlalchemy.orm import Session
+
 from app.core.config_core import settings
 from app.core.ssh_orchestrator import get_ssh_connection
-import logging
+from app.models.audit_model import Bitacora
+from app.models.backup_models import Respaldo, RutaRespaldo
+from app.models.infrastructure_models import BaseDeDatos, CredencialAcceso, InstanciaDBMS, Servidor
 
 logger = logging.getLogger("replication_service")
 
@@ -41,31 +42,31 @@ def download_to_local(db: Session, respaldo_id: int, user_id: int) -> dict:
     respaldo = db.query(Respaldo).filter(Respaldo.id_respaldo == respaldo_id).first()
     if not respaldo:
         raise HTTPException(status_code=404, detail="Respaldo no encontrado")
-        
+
     # Obtener el servidor de origen y sus credenciales
     base_datos = db.query(BaseDeDatos).filter(BaseDeDatos.id_base_datos == respaldo.id_base_datos).first()
     if not base_datos:
         raise HTTPException(status_code=400, detail="Base de datos no asociada al respaldo")
-        
+
     instancia = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == base_datos.id_instancia).first()
     if not instancia:
         raise HTTPException(status_code=400, detail="Instancia DBMS no asociada")
-        
+
     servidor = db.query(Servidor).filter(Servidor.id_servidor == instancia.id_servidor).first()
     if not servidor:
         raise HTTPException(status_code=400, detail="Servidor no asociado")
-        
+
     # Buscar credencial SSH del servidor
     credencial = db.query(CredencialAcceso).filter(
         CredencialAcceso.id_servidor == servidor.id_servidor,
         CredencialAcceso.id_tipo_acceso == 1 # Acceso SSH
     ).first()
-    
+
     if not credencial:
         # Fallback a la credencial asociada al respaldo si existe
         if respaldo.id_credencial:
             credencial = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == respaldo.id_credencial).first()
-            
+
     if not credencial:
         raise HTTPException(status_code=400, detail="No se encontró credencial SSH para conectarse al servidor")
 
@@ -80,11 +81,11 @@ def download_to_local(db: Session, respaldo_id: int, user_id: int) -> dict:
         sftp = client.open_sftp()
         # Descargar archivo
         sftp.get(respaldo.path_fisico_origen, local_path)
-        
+
         # Calcular hash local para verificar integridad
         local_hash = None
         hasher = None
-        
+
         # Determinar algoritmo basado en longitud de hash registrado o por defecto sha256
         if respaldo.hash_integridad:
             if len(respaldo.hash_integridad) == 32:
@@ -93,32 +94,32 @@ def download_to_local(db: Session, respaldo_id: int, user_id: int) -> dict:
                 hasher = hashlib.sha256()
         else:
             hasher = hashlib.sha256()
-            
+
         with open(local_path, 'rb') as f:
             for chunk in iter(lambda: f.read(4096), b""):
                 hasher.update(chunk)
         local_hash = hasher.hexdigest()
-        
+
         # Comparar hashes si existe el original
         if respaldo.hash_integridad and respaldo.hash_integridad != local_hash:
             # Eliminar archivo corrupto
             if os.path.exists(local_path):
                 os.remove(local_path)
             raise HTTPException(
-                status_code=400, 
+                status_code=400,
                 detail=f"Fallo de integridad: hash local ({local_hash}) no coincide con el registrado ({respaldo.hash_integridad})"
             )
-            
+
         # Si no tenía hash original, guardamos el nuevo hash local
         if not respaldo.hash_integridad:
             respaldo.hash_integridad = local_hash
-            
+
         # Actualizar datos del respaldo
         respaldo.ubicacion_actual = "Descargado"
         respaldo.ip_almacenado_actual = "127.0.0.1" # Backend Local
         respaldo.path_fisico_actual = local_path
         respaldo.fecha_fin = datetime.now()
-        
+
         # Registrar en bitácora
         bitacora = Bitacora(
             entidad_afectada="Respaldo",
@@ -130,7 +131,7 @@ def download_to_local(db: Session, respaldo_id: int, user_id: int) -> dict:
         db.add(bitacora)
         db.commit()
         db.refresh(respaldo)
-        
+
         return {
             "success": True,
             "message": "Respaldo descargado exitosamente a almacenamiento local",
@@ -157,11 +158,11 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
     respaldo = db.query(Respaldo).filter(Respaldo.id_respaldo == respaldo_id).first()
     if not respaldo:
         raise HTTPException(status_code=404, detail="Respaldo no encontrado")
-        
+
     ruta_dest = db.query(RutaRespaldo).filter(RutaRespaldo.id_ruta == destino_ruta_id).first()
     if not ruta_dest:
         raise HTTPException(status_code=404, detail="Ruta de destino externa no encontrada")
-        
+
     # Obtener servidor origen
     base_datos = db.query(BaseDeDatos).filter(BaseDeDatos.id_base_datos == respaldo.id_base_datos).first()
     if not base_datos:
@@ -172,10 +173,10 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
         CredencialAcceso.id_servidor == servidor_src.id_servidor,
         CredencialAcceso.id_tipo_acceso == 1
     ).first()
-    
+
     if not cred_src and respaldo.id_credencial:
         cred_src = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == respaldo.id_credencial).first()
-        
+
     if not cred_src:
         raise HTTPException(status_code=400, detail="No se encontró credencial SSH origen")
 
@@ -192,7 +193,7 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
     temp_dir = os.path.join(LOCAL_BACKUPS_DIR, "temp")
     os.makedirs(temp_dir, exist_ok=True)
     temp_local_path = _safe_local_path(temp_dir, respaldo.nombre_archivo)
-    
+
     # 1. Conexión Origen -> Descargar
     client_src = get_ssh_connection(servidor_src, cred_src, use_pool=True)
     sftp_src = None
@@ -200,7 +201,7 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
     try:
         sftp_src = client_src.open_sftp()
         sftp_src.get(respaldo.path_fisico_origen, temp_local_path)
-        
+
         # Calcular/verificar hash
         local_hash = None
         hasher = hashlib.md5() if (respaldo.hash_integridad and len(respaldo.hash_integridad) == 32) else hashlib.sha256()
@@ -208,27 +209,27 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
             for chunk in iter(lambda: f.read(4096), b""):
                 hasher.update(chunk)
         local_hash = hasher.hexdigest()
-        
+
         if respaldo.hash_integridad and respaldo.hash_integridad != local_hash:
             raise HTTPException(status_code=400, detail="Fallo de integridad en descarga origen")
-            
+
         if not respaldo.hash_integridad:
             respaldo.hash_integridad = local_hash
 
         # 2. Conexión Destino -> Subir
         client_dst = get_ssh_connection(servidor_dst, cred_dst, use_pool=True)
         sftp_dst = client_dst.open_sftp()
-        
+
         # Construir ruta final de destino
         remote_dest_path = f"{ruta_dest.path}/{respaldo.nombre_archivo}".replace("//", "/")
         sftp_dst.put(temp_local_path, remote_dest_path)
-        
+
         # Actualizar datos
         respaldo.ubicacion_actual = "Replica"
         respaldo.ip_almacenado_actual = servidor_dst.direccion_ip
         respaldo.path_fisico_actual = remote_dest_path
         respaldo.fecha_fin = datetime.now()
-        
+
         bitacora = Bitacora(
             entidad_afectada="Respaldo",
             id_entidad=respaldo.id_respaldo,
@@ -239,7 +240,7 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
         db.add(bitacora)
         db.commit()
         db.refresh(respaldo)
-        
+
         return {
             "success": True,
             "message": "Respaldo replicado exitosamente al servidor externo",
@@ -268,10 +269,10 @@ def download_raw_to_local(db: Session, servidor_id: int, credencial_id: int, rem
     """
     servidor = db.query(Servidor).filter(Servidor.id_servidor == servidor_id).first()
     credencial = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == credencial_id).first()
-    
+
     if not servidor or not credencial:
         raise HTTPException(status_code=404, detail="Servidor o Credencial no encontrados")
-        
+
     file_name = os.path.basename(remote_path.rstrip("/"))
     os.makedirs(LOCAL_BACKUPS_DIR, exist_ok=True)
     local_path = _safe_local_path(LOCAL_BACKUPS_DIR, file_name)
@@ -282,14 +283,14 @@ def download_raw_to_local(db: Session, servidor_id: int, credencial_id: int, rem
     try:
         sftp = client.open_sftp()
         sftp.get(remote_path, local_path)
-        
+
         # Calcular hash local
         hasher = hashlib.sha256()
         with open(local_path, 'rb') as f:
             for chunk in iter(lambda: f.read(4096), b""):
                 hasher.update(chunk)
         local_hash = hasher.hexdigest()
-        
+
         # Registrar en bitácora
         bitacora = Bitacora(
             entidad_afectada="Respaldo (Directo)",
@@ -300,7 +301,7 @@ def download_raw_to_local(db: Session, servidor_id: int, credencial_id: int, rem
         )
         db.add(bitacora)
         db.commit()
-        
+
         return {
             "success": True,
             "message": "Archivo remoto descargado exitosamente por ruta directa",
@@ -324,10 +325,10 @@ def replicate_raw_to_external(db: Session, servidor_id: int, credencial_id: int,
     servidor_src = db.query(Servidor).filter(Servidor.id_servidor == servidor_id).first()
     cred_src = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == credencial_id).first()
     ruta_dest = db.query(RutaRespaldo).filter(RutaRespaldo.id_ruta == destino_ruta_id).first()
-    
+
     if not servidor_src or not cred_src or not ruta_dest:
         raise HTTPException(status_code=404, detail="Servidor origen, Credencial o Ruta destino no encontrados")
-        
+
     servidor_dst = ruta_dest.servidor
     cred_dst = db.query(CredencialAcceso).filter(
         CredencialAcceso.id_servidor == servidor_dst.id_servidor,
@@ -340,7 +341,7 @@ def replicate_raw_to_external(db: Session, servidor_id: int, credencial_id: int,
     temp_dir = os.path.join(LOCAL_BACKUPS_DIR, "temp")
     os.makedirs(temp_dir, exist_ok=True)
     temp_local_path = _safe_local_path(temp_dir, file_name)
-    
+
     client_src = get_ssh_connection(servidor_src, cred_src, use_pool=True)
     sftp_src = None
     sftp_dst = None
@@ -348,7 +349,7 @@ def replicate_raw_to_external(db: Session, servidor_id: int, credencial_id: int,
         # Descarga origen
         sftp_src = client_src.open_sftp()
         sftp_src.get(remote_path, temp_local_path)
-        
+
         # Calcular hash
         hasher = hashlib.sha256()
         with open(temp_local_path, 'rb') as f:
@@ -361,7 +362,7 @@ def replicate_raw_to_external(db: Session, servidor_id: int, credencial_id: int,
         sftp_dst = client_dst.open_sftp()
         remote_dest_path = f"{ruta_dest.path}/{file_name}".replace("//", "/")
         sftp_dst.put(temp_local_path, remote_dest_path)
-        
+
         bitacora = Bitacora(
             entidad_afectada="Respaldo (Directo)",
             id_entidad=servidor_id,
@@ -371,7 +372,7 @@ def replicate_raw_to_external(db: Session, servidor_id: int, credencial_id: int,
         )
         db.add(bitacora)
         db.commit()
-        
+
         return {
             "success": True,
             "message": "Archivo remoto replicado exitosamente al servidor externo por ruta directa",

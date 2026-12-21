@@ -1,6 +1,8 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.schemas import MySQLResourceMetrics
+
 
 def get_group_b_resources(db: Session, uptime: int) -> MySQLResourceMetrics:
     """

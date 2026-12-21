@@ -1,13 +1,16 @@
+from datetime import datetime
+
 from pymongo import MongoClient
 from sqlalchemy.orm import Session
-from datetime import datetime
-from app.models.infrastructure_models import InstanciaDBMS, NivelCriticidad
+
 from app.core.dynamic_db_core import get_dynamic_session
+from app.models.infrastructure_models import InstanciaDBMS, NivelCriticidad
+from app.schemas import MongoDBMetrics
 from app.services import get_credencial
 from app.services.monitoring.mongodb.metrics.connectivity_provider import get_group_a_connectivity
-from app.services.monitoring.mongodb.metrics.resource_provider import get_group_b_resources
 from app.services.monitoring.mongodb.metrics.performance_provider import get_group_c_performance
-from app.schemas import MongoDBMetrics
+from app.services.monitoring.mongodb.metrics.resource_provider import get_group_b_resources
+
 
 def get_mongodb_metrics(client: MongoClient) -> MongoDBMetrics:
     """
@@ -16,7 +19,7 @@ def get_mongodb_metrics(client: MongoClient) -> MongoDBMetrics:
     try:
         # Comando administrativo para obtener el estado del servidor
         status_data = client.admin.command("serverStatus")
-        
+
         return MongoDBMetrics(
             status="online",
             uptime=int(status_data.get("uptime", 0)),
@@ -44,12 +47,12 @@ def list_databases_discovery(client: MongoClient) -> list[dict]:
     """
     db_info = client.admin.command("listDatabases")
     databases = db_info.get("databases", [])
-    
+
     return [
         {
-            "nombre": db["name"], 
+            "nombre": db["name"],
             "tamano_mb": round(float(db["sizeOnDisk"] / 1024 / 1024), 2)
-        } 
+        }
         for db in databases if db["name"] not in ["admin", "config", "local"]
     ]
 
@@ -61,7 +64,7 @@ def run_mongodb_modular_monitoring(db: Session, id_instancia: int, id_credencial
     instancia = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == id_instancia).first()
     if not instancia:
         return {"error": "Instancia MongoDB no encontrada"}
-        
+
     servidor = instancia.servidor
     if not servidor:
         return {"error": "Servidor no asociado a la instancia"}
@@ -79,17 +82,17 @@ def run_mongodb_modular_monitoring(db: Session, id_instancia: int, id_credencial
     try:
         # Conexión dinámica (dbms_id = 5 para MongoDB)
         client = get_dynamic_session(
-            servidor, 
-            credencial, 
-            dbms_id=5, 
+            servidor,
+            credencial,
+            dbms_id=5,
             parametros=instancia.parametros_conexion
         )
-        
+
         timestamp = datetime.now()
 
         # Grupo A (Siempre)
         grupo_a = get_group_a_connectivity(client)
-        
+
         grupo_b = None
         if criticidad_id >= 2 and grupo_a.status == "online": # Medio, Alto, Crítico
             grupo_b = get_group_b_resources(client)

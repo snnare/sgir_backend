@@ -1,8 +1,10 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import text
-from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS, CredencialAcceso
+from sqlalchemy.orm import Session
+
 from app.core.dynamic_db_core import get_dynamic_session
+from app.models.infrastructure_models import BaseDeDatos, CredencialAcceso, InstanciaDBMS
 from app.services.infrastructure import infrastructure_crud
+
 get_instancia = infrastructure_crud.get_instancia
 get_servidor = infrastructure_crud.get_servidor
 
@@ -21,7 +23,7 @@ def get_mysql_remote_databases(session):
         WHERE s.schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
         GROUP BY s.schema_name;
     """)
-    
+
     result = session.execute(query)
     databases = []
     for row in result:
@@ -53,7 +55,7 @@ def get_oracle_remote_databases(session):
         )
         ORDER BY username
     """)
-    
+
     result = session.execute(query)
     databases = []
     for row in result:
@@ -110,15 +112,15 @@ def sync_databases_inventory(db: Session, instancia_id: int, credencial_id: int)
         # CORRECCIÓN: Para MySQL descubrimiento, conectamos a information_schema.
         # Para Oracle/Mongo usamos el nombre de instancia/CDB normal.
         db_conn_name = "information_schema" if instancia.id_dbms in [2, 3] else instancia.nombre_instancia
-        
+
         session_remota = get_dynamic_session(
-            servidor, 
-            credencial, 
-            dbms_id=instancia.id_dbms, 
-            db_name=db_conn_name, 
+            servidor,
+            credencial,
+            dbms_id=instancia.id_dbms,
+            db_name=db_conn_name,
             parametros=instancia.parametros_conexion
         )
-        
+
         if instancia.id_dbms in [2, 3]: # MySQL
             remote_dbs = get_mysql_remote_databases(session_remota)
         elif instancia.id_dbms == 4: # Oracle
@@ -127,31 +129,32 @@ def sync_databases_inventory(db: Session, instancia_id: int, credencial_id: int)
             remote_dbs = get_mongodb_remote_databases(session_remota)
         else:
             return {"error": f"DBMS ID {instancia.id_dbms} no soportado para auto-búsqueda actualmente"}
-            
+
     except Exception as e:
         if instancia.id_dbms == 4:
             print(f"[Oracle Discovery Fallback] Conexión TCP falló ({str(e)}). Intentando fallback vía SSH/sqlplus...")
             try:
-                from app.core.ssh_orchestrator import get_ssh_connection
-                from app.core.security.encryption import decrypt_password
                 from datetime import datetime
-                
+
+                from app.core.security.encryption import decrypt_password
+                from app.core.ssh_orchestrator import get_ssh_connection
+
                 # Buscar credencial SSH activa (id_tipo_acceso == 1)
                 ssh_cred = db.query(CredencialAcceso).filter(
                     CredencialAcceso.id_servidor == servidor.id_servidor,
                     CredencialAcceso.id_tipo_acceso == 1,
                     CredencialAcceso.id_estado_credencial == 1
                 ).first()
-                
+
                 if not ssh_cred:
                     return {"error": f"Fallo en conexión remota TCP ({str(e)}) y no se encontró credencial SSH activa para fallback."}
-                
+
                 ssh_client = get_ssh_connection(servidor, ssh_cred)
                 db_user = credencial.usuario
                 db_password = decrypt_password(credencial.password_hash)
                 params = instancia.parametros_conexion or {}
                 sid = params.get("sid") or instancia.nombre_instancia
-                
+
                 cmd = f"""cd /home/oracle && source .bash_profile
 export ORACLE_SID={sid}
 sqlplus -S '{db_user}/{db_password}' << 'EOF'
@@ -171,16 +174,16 @@ EOF
 """
                 stdin, stdout, stderr = ssh_client.exec_command(cmd)
                 output = stdout.read().decode('utf-8').strip()
-                
+
                 if not output or "ERROR" in output or "ORA-" in output:
                     return {"error": f"Fallo en conexión TCP ({str(e)}) y fallback SSH sqlplus retornó error: {output}"}
-                
+
                 for line in output.split('\n'):
                     if '|' in line:
                         parts = line.split('|')
                         try:
                             fecha_dt = datetime.strptime(parts[1].strip(), '%Y-%m-%d %H:%M:%S')
-                        except:
+                        except ValueError:
                             fecha_dt = None
                         remote_dbs.append({
                             "nombre": parts[0].strip(),
@@ -192,8 +195,8 @@ EOF
         else:
             return {"error": f"Fallo en conexión remota: {str(e)}"}
     finally:
-        # En MongoDB session_remota es un MongoClient que manejamos vía pool ahora, 
-        # pero get_dynamic_session devuelve la instancia del pool. 
+        # En MongoDB session_remota es un MongoClient que manejamos vía pool ahora,
+        # pero get_dynamic_session devuelve la instancia del pool.
         # No cerramos si es Mongo (manejado por pool)
         if session_remota and instancia.id_dbms != 5 and hasattr(session_remota, 'close'):
             session_remota.close()
@@ -206,7 +209,7 @@ EOF
         "actualizadas": 0,
         "desactivadas": 0
     }
-    
+
     remote_names = [d["nombre"] for d in remote_dbs]
 
     # Desactivar bases de datos que ya no existen en el remoto para esta instancia
@@ -248,10 +251,11 @@ def run_bulk_inventory_sync(db: Session):
     Orquestador masivo que recorre todos los servidores con monitoreo_db activo
     y sincroniza sus bases de datos en paralelo.
     """
-    from app.models.infrastructure_models import Servidor
+    from concurrent.futures import as_completed
+
     from app.core.scheduler_manager import scheduler_executor
     from app.db.postgres.postgres_connection import SessionLocal
-    from concurrent.futures import as_completed
+    from app.models.infrastructure_models import Servidor
 
     # Fase 1: Descubrimiento en caliente de instancias Oracle (SIDs)
     servidores_activos = db.query(Servidor).filter(Servidor.monitoreo_db == True).all()
@@ -285,7 +289,7 @@ def run_bulk_inventory_sync(db: Session):
             worker_db.close()
 
     futures = {}
-    
+
     for inst in instancias:
         # Buscar credencial DB Native activa (id_tipo_acceso = 2)
         cred = db.query(CredencialAcceso).filter(
@@ -345,7 +349,8 @@ def run_bulk_inventory_sync(db: Session):
 
 def discover_and_register_oracle_instances(db: Session, servidor_id: int):
     import re
-    from app.models.infrastructure_models import Servidor, InstanciaDBMS, DBMS, CredencialAcceso
+
+    from app.models.infrastructure_models import DBMS, CredencialAcceso, InstanciaDBMS, Servidor
     from app.services.monitoring.ssh_service import get_ssh_connection
 
     servidor = db.query(Servidor).filter(Servidor.id_servidor == servidor_id).first()
@@ -375,7 +380,7 @@ def discover_and_register_oracle_instances(db: Session, servidor_id: int):
         # Ejecutar comando para buscar procesos ora_smon activos
         stdin, stdout, stderr = client.exec_command("ps -ef | grep smon | grep -v grep")
         output = stdout.read().decode('utf-8').strip()
-        
+
         if not output:
             return []
 

@@ -1,6 +1,7 @@
-from pydantic import BaseModel, ConfigDict, EmailStr
 from datetime import datetime
 from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 # Schemas para Rol de Usuario

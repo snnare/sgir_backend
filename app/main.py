@@ -1,21 +1,24 @@
-from fastapi import FastAPI, Request, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 import logging
 import time
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("sgir.api")
 
-from app.routes import core_crud_router, router as reports_router
+from app.core.config_core import settings
+from app.core.exceptions import SGIRBaseException
+from app.core.scheduler_manager import pause_scheduler, start_scheduler, stop_scheduler
+from app.routes import core_crud_router
+from app.routes import router as reports_router
 from app.routes.healths import health_router
 from app.routes.monitoring import m1_router, m2_router, m3_router
-from app.core.config_core import settings
-from app.core.scheduler_manager import start_scheduler, stop_scheduler, pause_scheduler
-from app.core.exceptions import SGIRBaseException
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -39,7 +42,7 @@ async def log_requests(request: Request, call_next):
     query = request.url.query
     query_str = f"?{query}" if query else ""
     logger.info("--> [REQ] %s %s%s", request.method, path, query_str)
-    
+
     try:
         response = await call_next(request)
         duration = (time.time() - start_time) * 1000
@@ -77,7 +80,7 @@ async def sgir_base_exception_handler(request: Request, exc: SGIRBaseException):
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     logger.warning("[EXC] StarletteHTTPException during %s %s: %s (status: %d)", request.method, request.url.path, exc.detail, exc.status_code)
     timestamp = datetime.now(timezone.utc).isoformat()
-    
+
     # Mapeo de códigos HTTP a error_code de negocio
     status_to_code = {
         400: "BAD_REQUEST",
@@ -88,7 +91,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         422: "VALIDATION_ERROR",
     }
     error_code = status_to_code.get(exc.status_code, "INTERNAL_SERVER_ERROR")
-    
+
     # Determinar un mensaje amigable en español según el código de estado
     status_to_msg = {
         400: "Petición incorrecta o mal formada",
@@ -99,7 +102,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         422: "Error de validación en los datos enviados",
     }
     message = status_to_msg.get(exc.status_code, "Ha ocurrido un error en el servidor")
-    
+
     content = {
         "success": False,
         "detail": str(exc.detail),
@@ -111,7 +114,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
             "timestamp": timestamp
         }
     }
-    
+
     headers = getattr(exc, "headers", None)
     return JSONResponse(
         status_code=exc.status_code,
@@ -123,7 +126,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     logger.warning("[EXC] RequestValidationError during %s %s: %s", request.method, request.url.path, exc.errors())
     timestamp = datetime.now(timezone.utc).isoformat()
-    
+
     # Formatear los detalles de validación de manera amigable
     errors = []
     missing_fields = []
@@ -138,13 +141,13 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         })
         if typ == "missing":
             missing_fields.append(field)
-            
+
     detail = {
         "errors": errors
     }
     if missing_fields:
         detail["missing_fields"] = missing_fields
-        
+
     content = {
         "success": False,
         "detail": str(exc.errors()),
@@ -156,7 +159,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             "timestamp": timestamp
         }
     }
-    
+
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=content
@@ -167,7 +170,7 @@ async def general_exception_handler(request: Request, exc: Exception):
     logger.exception("[EXC] Unhandled exception during %s %s: %s", request.method, request.url.path, exc)
     timestamp = datetime.now(timezone.utc).isoformat()
     detail_msg = str(exc) if settings.DEBUG else "Error interno del servidor"
-    
+
     content = {
         "success": False,
         "detail": detail_msg,

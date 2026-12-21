@@ -1,5 +1,7 @@
 from pymongo import MongoClient
+
 from app.schemas import MongoResourceMetrics
+
 
 def get_group_b_resources(client: MongoClient) -> MongoResourceMetrics:
     """
@@ -7,7 +9,7 @@ def get_group_b_resources(client: MongoClient) -> MongoResourceMetrics:
     """
     try:
         status_data = client.admin.command("serverStatus")
-        
+
         connections_current = int(status_data["connections"].get("current", 0))
         connections_available = int(status_data["connections"].get("available", 0))
         connections_total_created = int(status_data["connections"].get("totalCreated", 0))

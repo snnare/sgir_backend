@@ -1,14 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from datetime import timedelta
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from typing import List
-from datetime import timedelta
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import UserCreate, UserResponse, UserLogin, Token, UserUpdate, UserPasswordUpdate
-from app.services import user_crud, audit_crud
-from app.core.security.hashing import verify_password
-from app.core.security.rate_limit import RateLimiter
-from app.core.security.tokens import create_access_token, revoke_token
+
+from app.core.config_core import settings
 from app.core.dependencies import (
     DEFAULT_USER_ROLE_ID,
     ensure_self_or_admin,
@@ -17,8 +14,13 @@ from app.core.dependencies import (
     require_admin,
 )
 from app.core.enums import TipoEventoAuditoria
+from app.core.security.hashing import verify_password
+from app.core.security.rate_limit import RateLimiter
+from app.core.security.tokens import create_access_token, revoke_token
+from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
-from app.core.config_core import settings
+from app.schemas import Token, UserCreate, UserPasswordUpdate, UserResponse, UserUpdate
+from app.services import audit_crud, user_crud
 
 router = APIRouter()
 login_rate_limiter = RateLimiter(max_requests=20, window_seconds=60)
@@ -26,7 +28,7 @@ register_rate_limiter = RateLimiter(max_requests=10, window_seconds=60)
 
 @router.post("/login", response_model=Token, dependencies=[Depends(login_rate_limiter)])
 def login_user(
-    form_data: OAuth2PasswordRequestForm = Depends(), 
+    form_data: OAuth2PasswordRequestForm = Depends(),
     remember_me: bool = Query(False),
     db: Session = Depends(get_pg_db)
 ):
@@ -38,18 +40,18 @@ def login_user(
             detail="Email o contraseña incorrectos",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     # Definir tiempo de expiración
     if remember_me:
         access_token_expires = timedelta(days=settings.ACCESS_TOKEN_EXPIRE_DAYS_REMEMBER)
     else:
         access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    
+
     access_token = create_access_token(
-        data={"sub": user.email}, 
+        data={"sub": user.email},
         expires_delta=access_token_expires
     )
-    
+
     # Auditoría: Login
     audit_crud.log_event(
         db=db,
@@ -59,7 +61,7 @@ def login_user(
         descripcion=f"Inicio de sesión exitoso: {user.email}",
         tipo_evento_id=TipoEventoAuditoria.INICIO_SESION,
     )
-    
+
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/logout")
@@ -97,7 +99,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_pg_db)):
     # Prevenir escalación de privilegios ignorando cualquier id_rol enviado en registro público
     safe_user = user.model_copy(update={"id_rol": DEFAULT_USER_ROLE_ID, "id_estado_usuario": 1})
     new_user = user_crud.create_user(db=db, user=safe_user)
-    
+
     # Auditoría: Registro (ID de usuario es el mismo recién creado por ser público)
     audit_crud.log_event(
         db=db,
@@ -107,7 +109,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_pg_db)):
         descripcion=f"Registro de nuevo usuario público: {new_user.email}",
         tipo_evento_id=TipoEventoAuditoria.CREACION_USUARIO,
     )
-    
+
     return new_user
 
 @router.get("/", response_model=List[UserResponse])
@@ -143,7 +145,7 @@ def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get
     db_user = user_crud.update_user(db, user_id=user_id, user_update=user_update)
     if db_user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
-    
+
     # Auditoría: Modificación
     audit_crud.log_event(
         db=db,
@@ -153,7 +155,7 @@ def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get
         descripcion=f"Usuario actualizado: {db_user.email} por {current_user.email}",
         tipo_evento_id=3  # 3: Modificación
     )
-    
+
     return db_user
 
 @router.put("/{user_id}/password")
@@ -165,7 +167,7 @@ def update_password(user_id: int, password_update: UserPasswordUpdate, db: Sessi
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
     if result is False:
         raise HTTPException(status_code=400, detail="La contraseña anterior es incorrecta")
-    
+
     # Auditoría: Modificación de Password
     audit_crud.log_event(
         db=db,
@@ -175,7 +177,7 @@ def update_password(user_id: int, password_update: UserPasswordUpdate, db: Sessi
         descripcion=f"Contraseña actualizada para el usuario ID: {user_id}",
         tipo_evento_id=3  # 3: Modificación
     )
-    
+
     return {"message": "Contraseña actualizada exitosamente"}
 
 
@@ -197,7 +199,7 @@ def update_user_by_email(email: str, user_update: UserUpdate, db: Session = Depe
         descripcion=f"Usuario actualizado por email: {email} por {current_user.email}",
         tipo_evento_id=3  # 3: Modificación
     )
-    
+
     return db_user
 
 
@@ -207,9 +209,9 @@ def delete_user(user_id: int, db: Session = Depends(get_pg_db), current_user: Us
     db_user = user_crud.get_user(db, user_id)
     if not db_user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
-        
+
     success = user_crud.delete_user(db, user_id=user_id)
-    
+
     # Auditoría: Eliminación
     audit_crud.log_event(
         db=db,
@@ -219,7 +221,7 @@ def delete_user(user_id: int, db: Session = Depends(get_pg_db), current_user: Us
         descripcion=f"Usuario eliminado: {db_user.email} por {current_user.email}",
         tipo_evento_id=4  # Eliminación
     )
-    
+
     return None
 
 
@@ -229,9 +231,9 @@ def delete_user_by_email(email: str, db: Session = Depends(get_pg_db), current_u
     db_user = user_crud.get_user_by_email(db, email)
     if not db_user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
-        
+
     success = user_crud.delete_user_by_email(db, email=email)
-    
+
     # Auditoría: Eliminación
     audit_crud.log_event(
         db=db,
@@ -241,5 +243,5 @@ def delete_user_by_email(email: str, db: Session = Depends(get_pg_db), current_u
         descripcion=f"Usuario eliminado por email: {email} por {current_user.email}",
         tipo_evento_id=4  # Eliminación
     )
-    
+
     return None

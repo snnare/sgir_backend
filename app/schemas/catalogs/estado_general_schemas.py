@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict
 
+
 class StatusBase(BaseModel):
     nombre_estado: str
 

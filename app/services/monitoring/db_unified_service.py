@@ -1,10 +1,12 @@
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-from app.models.monitoring_persistence_models import Monitoreo, Metrica, TipoMetrica, Alerta
-from app.models.infrastructure_models import InstanciaDBMS, Servidor, CredencialAcceso, DBMS
-from app.core.dynamic_db_core import get_dynamic_session
-from datetime import datetime, timedelta, timezone
 import logging
+from datetime import datetime, timezone
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.dynamic_db_core import get_dynamic_session
+from app.models.infrastructure_models import DBMS, CredencialAcceso, InstanciaDBMS
+from app.models.monitoring_persistence_models import Alerta, Metrica, Monitoreo, TipoMetrica
 
 logger = logging.getLogger("db_unified_service")
 
@@ -14,7 +16,7 @@ LIVE_DB_CACHE = {}
 def get_db_metrics_by_engine(engine_name: str, session, criticality_id: int):
     """Extrae métricas normalizadas según el motor y nivel de criticidad."""
     metrics = {"ping": 0, "capacity_pct": 0, "stuck_processes": 0, "specific_value": 0}
-    
+
     try:
         # --- NIVEL BAJO (1) o superior: PING ---
         if engine_name == "Oracle Database":
@@ -31,7 +33,7 @@ def get_db_metrics_by_engine(engine_name: str, session, criticality_id: int):
                 res = session.execute(text("SHOW STATUS LIKE 'Threads_connected'")).fetchone()
                 curr_conn = int(res[1]) if res else 0
                 metrics["capacity_pct"] = round((curr_conn / max_conn) * 100, 2)
-            
+
             elif engine_name == "Oracle Database":
                 res = session.execute(text("SELECT count(*) FROM v$session")).scalar()
                 max_res = session.execute(text("SELECT value FROM v$parameter WHERE name = 'processes'")).scalar()
@@ -65,7 +67,7 @@ def get_db_metrics_by_engine(engine_name: str, session, criticality_id: int):
     except Exception as e:
         logger.error(f"Error extrayendo métricas de {engine_name}: {str(e)}")
         metrics["ping"] = 0
-    
+
     return metrics
 
 def run_unified_db_monitoring(db: Session, instancia_id: int, credencial_id: int):
@@ -85,12 +87,12 @@ def run_unified_db_monitoring(db: Session, instancia_id: int, credencial_id: int
     try:
         # CORRECCIÓN: Para MySQL monitoreo, conectamos a information_schema para evitar error 1049.
         db_conn_name = "information_schema" if instancia.id_dbms in [2, 3] else instancia.nombre_instancia
-        
+
         remote_session = get_dynamic_session(
-            servidor, 
-            credencial, 
-            instancia.id_dbms, 
-            db_name=db_conn_name, 
+            servidor,
+            credencial,
+            instancia.id_dbms,
+            db_name=db_conn_name,
             parametros=instancia.parametros_conexion
         )
         raw_metrics = get_db_metrics_by_engine(dbms.nombre_dbms, remote_session, servidor.id_nivel_criticidad)
@@ -108,9 +110,9 @@ def run_unified_db_monitoring(db: Session, instancia_id: int, credencial_id: int
             if not tipo:
                 tipo = TipoMetrica(nombre_tipo="DB_Capacity", unidad_medida="%")
                 db.add(tipo); db.commit(); db.refresh(tipo)
-            
+
             db.add(Metrica(valor=raw_metrics["capacity_pct"], id_monitoreo=nuevo_monitoreo.id_monitoreo, id_tipo_metrica=tipo.id_tipo_metrica))
-            
+
             # Generar Alerta
             db.add(Alerta(
                 descripcion=f"Capacidad de conexiones crítica en {instancia.nombre_instancia}: {raw_metrics['capacity_pct']}%",
@@ -150,19 +152,19 @@ def get_db_health_status(db: Session, instancia_id: int):
     ).order_by(Monitoreo.id_monitoreo.desc()).first()
 
     if not last_session: return {"status": "unknown", "message": "Sin datos"}
-    
+
     # Determinación de color/status y métricas
     status = "healthy"
     engine_name = "N/A"
     metrics = {}
-    
+
     if live_data:
         if isinstance(live_data, str):
             # Formato piped: status|uptime|threads_conn|max_conn|conn_usage|...
             parts = live_data.split('|')
             status_val = parts[0]
             conn_usage = float(parts[4]) if parts[4] != "N/A" else 0.0
-            
+
             ping_val = 1 if status_val == "online" else 0
             metrics = {
                 "ping": ping_val,
@@ -174,7 +176,7 @@ def get_db_health_status(db: Session, instancia_id: int):
                 status = "fatal"
             elif conn_usage >= 90:
                 status = "critical"
-                
+
             # Resolver engine desde la instancia en DB
             inst = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == instancia_id).first()
             if inst and inst.dbms:

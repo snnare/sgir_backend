@@ -17,13 +17,13 @@ def search_files_modern(client, path: str, extension: str) -> list:
     output = execute_command(client, cmd)
     if not output:
         return []
-    
+
     results = []
     for line in output.split('\n'):
         if '|' in line:
             parts = line.split('|')
             results.append({
-                "path": parts[0], 
+                "path": parts[0],
                 "size": int(parts[1]),
                 "mtime": parts[2]
             })
@@ -41,7 +41,7 @@ def search_files_legacy(client, path: str, extension: str) -> list:
     safe_pattern = shlex.quote(f"*{extension}")
     cmd = f"find {safe_path} -name {safe_pattern} -type f -exec ls -nl --time-style=long-iso {{}} \\; 2>/dev/null"
     output = execute_command(client, cmd)
-    
+
     # Si falla por --time-style, intentamos ls -nl estándar
     if not output:
         cmd = f"find {safe_path} -name {safe_pattern} -type f -exec ls -nl {{}} \\; 2>/dev/null"
@@ -49,7 +49,7 @@ def search_files_legacy(client, path: str, extension: str) -> list:
 
     if not output:
         return []
-    
+
     results = []
     for line in output.split('\n'):
         parts = line.split()
@@ -65,7 +65,8 @@ def search_files_legacy(client, path: str, extension: str) -> list:
                     mtime = f"{parts[5]} {parts[6]} {parts[7]}"
                     path_file = parts[8]
                 results.append({"path": path_file, "size": size, "mtime": mtime})
-            except: continue
+            except (ValueError, IndexError):
+                continue
     return results
 
 def list_recent_files_modern(client, path: str, days: int = 1, deep: bool = False) -> list:
@@ -80,7 +81,7 @@ def list_recent_files_modern(client, path: str, days: int = 1, deep: bool = Fals
     output = execute_command(client, cmd)
     if not output:
         return []
-    
+
     results = []
     for line in output.split('\n'):
         if '|' in line:
@@ -102,7 +103,7 @@ def list_recent_files_legacy(client, path: str, days: int = 1, deep: bool = Fals
     output = execute_command(client, cmd)
     if not output:
         return []
-    
+
     results = []
     for line in output.split('\n'):
         parts = line.split()
@@ -118,7 +119,7 @@ def list_recent_files_legacy(client, path: str, days: int = 1, deep: bool = Fals
                         continue
                 name = full_path.split('/')[-1]
                 results.append({"name": name, "path": full_path, "size": size})
-            except:
+            except (ValueError, IndexError):
                 continue
     return results
 
@@ -131,11 +132,11 @@ def discover_filesystems(client) -> list:
     output = execute_command(client, cmd)
     if not output:
         return []
-    
+
     lines = output.split('\n')
     if not lines:
         return []
-    
+
     # El encabezado suele ser: Filesystem Size Used Avail Use% Mounted on
     results = []
     for line in lines[1:]: # Saltar encabezado
@@ -147,14 +148,14 @@ def discover_filesystems(client) -> list:
             avail = parts[3]
             usage_pct = parts[4]
             mount_point = parts[5]
-            
+
             # Filtro de FS irrelevantes para monitoreo de SRE
             ignored_prefixes = ['tmpfs', 'devtmpfs', 'udev', 'loop']
             if any(fs_source.startswith(p) for p in ignored_prefixes):
                 continue
             if mount_point.startswith('/boot') or mount_point.startswith('/run'):
                 continue
-                
+
             results.append({
                 "source": fs_source,
                 "size": size,
@@ -171,20 +172,20 @@ def discover_cron_tasks(client) -> list:
     """
     cmd = "crontab -l"
     output = execute_command(client, cmd)
-    
+
     if not output or "no crontab for" in output.lower():
         return []
-        
+
     results = []
     for line in output.split('\n'):
         clean_line = line.strip()
-        
+
         # Ignorar vacíos, comentarios y variables de entorno de cron
         if not clean_line or clean_line.startswith('#'):
             continue
         if any(clean_line.startswith(env) for env in ['SHELL=', 'PATH=', 'MAILTO=', 'HOME=']):
             continue
-            
+
         # Intentar separar cron de comando (mínimo 5 campos de tiempo + comando)
         parts = clean_line.split()
         if len(parts) >= 6:
@@ -204,7 +205,7 @@ def discover_cron_tasks(client) -> list:
                     "schedule": parts[0],
                     "command": " ".join(parts[1:])
                 })
-            
+
     return results
 
 def calculate_file_hash(client, file_path: str, es_legacy: bool):
@@ -216,14 +217,14 @@ def calculate_file_hash(client, file_path: str, es_legacy: bool):
     """
     import shlex
     escaped_path = shlex.quote(file_path)
-    
+
     if es_legacy:
         # Intento 1: md5sum (Linux legacy estándar)
         cmd = f"md5sum {escaped_path} 2>/dev/null"
         output = execute_command(client, cmd)
         if output and len(output.split()) >= 1:
             return output.split()[0]
-            
+
         # Intento 2: md5 (Solaris / BSD / macOS)
         cmd = f"md5 {escaped_path} 2>/dev/null"
         output = execute_command(client, cmd)
@@ -232,13 +233,13 @@ def calculate_file_hash(client, file_path: str, es_legacy: bool):
             if len(parts[-1]) == 32:
                 return parts[-1]
             return parts[0]
-            
+
         # Intento 3: csum MD5 (AIX)
         cmd = f"csum -h MD5 {escaped_path} 2>/dev/null"
         output = execute_command(client, cmd)
         if output and len(output.split()) >= 1:
             return output.split()[0]
-            
+
         return None
     else:
         # Intento 1: sha256sum (Linux moderno estándar)
@@ -248,7 +249,7 @@ def calculate_file_hash(client, file_path: str, es_legacy: bool):
             token = output.split()[0]
             if len(token) == 64:
                 return token
-                
+
         # Intento 2: shasum -a 256 (sistemas Unix con Perl / macOS)
         cmd = f"shasum -a 256 {escaped_path} 2>/dev/null"
         output = execute_command(client, cmd)
@@ -256,7 +257,7 @@ def calculate_file_hash(client, file_path: str, es_legacy: bool):
             token = output.split()[0]
             if len(token) == 64:
                 return token
-                
+
         # Fallback a legado si los intentos modernos fallan
         return calculate_file_hash(client, file_path, es_legacy=True)
 

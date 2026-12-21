@@ -1,12 +1,14 @@
-from sqlalchemy.orm import Session
-from app.models.monitoring_persistence_models import Monitoreo, Metrica, TipoMetrica, Alerta
-from app.models.infrastructure_models import Servidor, CredencialAcceso, InstanciaDBMS, BaseDeDatos, DBMS
-from app.models.backup_models import RutaRespaldo, Respaldo, AsignacionPoliticaBD, PoliticaRespaldo
-from app.models.audit_model import Bitacora
-from app.core.ssh_orchestrator import get_ssh_connection
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
-from .ssh import metrics_provider, discovery_provider
+
+from sqlalchemy.orm import Session
+
+from app.core.ssh_orchestrator import get_ssh_connection
+from app.models.audit_model import Bitacora
+from app.models.backup_models import AsignacionPoliticaBD, PoliticaRespaldo, RutaRespaldo
+from app.models.infrastructure_models import DBMS, BaseDeDatos, CredencialAcceso, InstanciaDBMS, Servidor
+from app.models.monitoring_persistence_models import Alerta, Metrica, Monitoreo, TipoMetrica
+
+from .ssh import discovery_provider, metrics_provider
 
 # CACHÉ GLOBAL EN MEMORIA: Almacena el último latido de cada servidor
 # Estructura: { servidor_id: {"cpu": 10.5, "ram": 45.2, "disk": 30.0, "last_update": datetime} }
@@ -21,7 +23,7 @@ def get_default_policy_id(db: Session) -> int:
     pol = db.query(PoliticaRespaldo).first()
     if pol:
         return pol.id_politica
-        
+
     # Crear política genérica por defecto
     default_pol = PoliticaRespaldo(
         nombre_politica="Política por Defecto (Sistema)",
@@ -60,7 +62,7 @@ def run_ssh_monitoring(db_local: Session, servidor_id: int, credencial_id: int, 
     try:
         # Usar el Pool para el monitoreo recurrente
         client = get_ssh_connection(servidor, credencial, use_pool=use_pool)
-        
+
         # Obtener particiones configuradas
         partition_paths = [p.path for p in servidor.particiones] if servidor.particiones else ["/"]
 
@@ -74,14 +76,14 @@ def run_ssh_monitoring(db_local: Session, servidor_id: int, credencial_id: int, 
         cpu = round(float(raw_metrics.get("CPU_Usage", 0)), 1)
         ram = round(float(raw_metrics.get("RAM_Usage", 0)), 1)
         uptime = round(float(raw_metrics.get("Uptime", 0)), 1)
-        
+
         disks_str = ",".join([
-            f"{k.split('(')[1].split(')')[0]}:{round(float(v), 1)}" 
+            f"{k.split('(')[1].split(')')[0]}:{round(float(v), 1)}"
             for k, v in raw_metrics.items() if "Disk_Usage" in k
         ])
-        
+
         timestamp = int(datetime.now(timezone.utc).timestamp())
-        
+
         LIVE_METRICS_CACHE[servidor_id] = f"{cpu}|{ram}|{disks_str}|{uptime}|{timestamp}"
 
         # 2. FILTRADO POR UMBRAL (Diferenciado por recurso y con alertas inteligentes)
@@ -108,7 +110,7 @@ def run_ssh_monitoring(db_local: Session, servidor_id: int, credencial_id: int, 
                 # Almacenamiento: >= 80% es Warning, >= 90% es Crítico
                 nivel_alerta_sugerido = 2 if valor < 90 else 3
                 nivel_str = "Advertencia" if nivel_alerta_sugerido == 2 else "Crítico"
-                
+
                 # Extraer punto de montaje de la métrica (ej: "Disk_Usage_(/)" -> "/")
                 partition_name = nombre
                 if "(" in nombre and ")" in nombre:
@@ -116,7 +118,7 @@ def run_ssh_monitoring(db_local: Session, servidor_id: int, credencial_id: int, 
                         partition_name = nombre.split("(")[1].split(")")[0]
                     except Exception:
                         pass
-                
+
                 # Control de spam: Verificar si ya existe una alerta ABIERTA (id_estado_alerta=6) para esta partición
                 existing_disk_alert = db_local.query(Alerta).filter(
                     Alerta.id_servidor == servidor_id,
@@ -153,7 +155,7 @@ def run_ssh_monitoring(db_local: Session, servidor_id: int, credencial_id: int, 
                     id_monitoreo=nuevo_monitoreo.id_monitoreo,
                     id_tipo_metrica=tipo.id_tipo_metrica
                 ))
-                
+
                 # Si no es Disk, lo agregamos para la alerta agrupada de hardware (CPU/RAM)
                 if "Disk" not in nombre:
                     exceso_detectado = True
@@ -202,7 +204,7 @@ def get_server_health_status(db: Session, servidor_id: int):
     """
     # 1. Obtener datos en vivo desde el caché de memoria
     live_data = LIVE_METRICS_CACHE.get(servidor_id)
-    
+
     # 2. Consultar última sesión en DB para el status general
     last_session = db.query(Monitoreo).filter(
         Monitoreo.id_servidor == servidor_id,
@@ -222,7 +224,7 @@ def get_server_health_status(db: Session, servidor_id: int):
 
     # 4. Determinar Status basado en alertas (si hubo métricas >= 90)
     has_incident = db.query(Metrica).filter(Metrica.id_monitoreo == last_session.id_monitoreo).first()
-    
+
     status = "healthy"
     if is_stale: status = "stale"
     elif has_incident: status = "critical"
@@ -231,7 +233,7 @@ def get_server_health_status(db: Session, servidor_id: int):
     decoded_metrics = {
         "cpu": 0, "ram": 0, "disks": {}, "uptime": 0, "message": "Datos de caché no disponibles"
     }
-    
+
     if live_data and isinstance(live_data, str):
         try:
             parts = live_data.split("|")
@@ -257,7 +259,7 @@ def get_global_health_summary(db: Session):
     RESUMEN GLOBAL: Devuelve conteos de estados para el Dashboard principal.
     """
     total_servers = db.query(Servidor).filter(Servidor.id_estado_servidor == 1).count()
-    
+
     # 1. Obtener todas las sesiones de monitoreo más recientes por servidor
     # (Unificamos lógica para determinar cuántos están en cada estado)
     from sqlalchemy import func
@@ -284,7 +286,7 @@ def get_global_health_summary(db: Session):
         if ahora - session.fecha_inicio > timedelta(minutes=10):
             summary["stale"] += 1
             continue
-        
+
         # Incidentes (Métricas >= 90)
         has_incident = db.query(Metrica).filter(Metrica.id_monitoreo == session.id_monitoreo).first()
         if has_incident:
@@ -318,12 +320,12 @@ def run_integrated_file_discovery(db: Session, instancia_id: int, credencial_id:
     try:
         # Discovery suele ser una tarea puntual, pero podemos usar el pool si el servidor ya está bajo monitoreo
         client = get_ssh_connection(servidor, credencial, use_pool=True)
-        
+
         found_files_list = []
         for ext in exts:
             files = discovery_provider.search_files_legacy(client, ruta.path, ext) if servidor.es_legacy else discovery_provider.search_files_modern(client, ruta.path, ext)
             found_files_list.extend(files)
-            
+
         # Deduplicar archivos encontrados por su ruta física
         seen_paths = set()
         found_files = []
@@ -338,7 +340,7 @@ def run_integrated_file_discovery(db: Session, instancia_id: int, credencial_id:
         matched_paths = set()
         for bd in databases:
             matching_files = [f for f in found_files if bd.nombre_base.lower() in f["path"].lower()]
-            
+
             asignacion = db.query(AsignacionPoliticaBD).filter(AsignacionPoliticaBD.id_base_datos == bd.id_base_datos).first()
             politica_nombre = "Sin política"
             id_politica = None
@@ -347,7 +349,7 @@ def run_integrated_file_discovery(db: Session, instancia_id: int, credencial_id:
                 if politica:
                     politica_nombre = politica.nombre_politica
                     id_politica = politica.id_politica
-            
+
             if matching_files:
                 for f in matching_files:
                     matched_paths.add(f["path"])
@@ -412,10 +414,10 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
     servidor = db.query(Servidor).filter(Servidor.id_servidor == servidor_id).first()
     ruta = db.query(RutaRespaldo).filter(RutaRespaldo.id_ruta == ruta_id).first()
     credencial = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == credencial_id).first()
-    
-    if not servidor or not ruta or not credencial: 
+
+    if not servidor or not ruta or not credencial:
         return {"error": "Servidor, Ruta o Credencial no encontrados"}
-    
+
     # Validación de pertenencia de ruta
     if ruta.id_servidor != servidor.id_servidor:
         return {"error": f"La ruta {ruta.path} no pertenece al servidor {servidor.nombre_servidor}"}
@@ -423,7 +425,7 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
     client = None
     try:
         client = get_ssh_connection(servidor, credencial, use_pool=True)
-        
+
         # Obtener archivos según antigüedad y profundidad
         if servidor.es_legacy:
             found_files = discovery_provider.list_recent_files_legacy(client, ruta.path, days=days, deep=deep)
@@ -431,10 +433,10 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
             found_files = discovery_provider.list_recent_files_modern(client, ruta.path, days=days, deep=deep)
 
         # Buscar todas las instancias de este servidor
-        from app.models.infrastructure_models import InstanciaDBMS, BaseDeDatos
+        from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS
         instances = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_servidor == servidor_id).all()
         instance_ids = [inst.id_instancia for inst in instances]
-        
+
         # Buscar todas las bases de datos de estas instancias
         databases = db.query(BaseDeDatos).filter(BaseDeDatos.id_instancia.in_(instance_ids)).all() if instance_ids else []
 
@@ -444,7 +446,7 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
         for bd in databases:
             # Buscar archivos de respaldo coincidentes
             matching_files = [f for f in found_files if bd.nombre_base.lower() in f["name"].lower()]
-            
+
             # Obtener política
             asignacion = db.query(AsignacionPoliticaBD).filter(AsignacionPoliticaBD.id_base_datos == bd.id_base_datos).first()
             politica_nombre = "Sin política"
@@ -501,10 +503,10 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
 
         # Auditoría
         nueva_bitacora = Bitacora(
-            entidad_afectada="Respaldo (Server Check)", 
-            id_entidad=servidor_id, 
-            descripcion_evento=f"Verificación global de backups en {ruta.path}. Bases de datos: {len(databases)}, Encontradas: {sum(1 for r in results if r['archivo_encontrado'])}", 
-            id_usuario=user_id, 
+            entidad_afectada="Respaldo (Server Check)",
+            id_entidad=servidor_id,
+            descripcion_evento=f"Verificación global de backups en {ruta.path}. Bases de datos: {len(databases)}, Encontradas: {sum(1 for r in results if r['archivo_encontrado'])}",
+            id_usuario=user_id,
             id_tipo_evento=6
         )
         db.add(nueva_bitacora)
@@ -521,7 +523,7 @@ def run_filesystem_discovery(db: Session, servidor_id: int):
     servidor = db.query(Servidor).filter(Servidor.id_servidor == servidor_id).first()
     if not servidor:
         return {"error": "Servidor no encontrado"}
-    
+
     # Buscar credencial SSH activa
     credencial = db.query(CredencialAcceso).filter(
         CredencialAcceso.id_servidor == servidor_id,
@@ -536,7 +538,7 @@ def run_filesystem_discovery(db: Session, servidor_id: int):
     try:
         client = get_ssh_connection(servidor, credencial, use_pool=True)
         filesystems = discovery_provider.discover_filesystems(client)
-        
+
         return {
             "id_server": servidor.id_servidor,
             "ip_server": servidor.direccion_ip,
@@ -560,12 +562,12 @@ def run_cron_discovery(db: Session, servidor_id: int, credencial_id: int):
     try:
         client = get_ssh_connection(servidor, credencial, use_pool=True)
         cron_tasks = discovery_provider.discover_cron_tasks(client)
-        
+
         sugerencias = []
         for task in cron_tasks:
             sched = task["schedule"]
             freq_sugerida = 24 # Default diario
-            
+
             # Lógica simple de sugerencia de frecuencia
             if sched == "@hourly": freq_sugerida = 1
             elif sched == "@daily": freq_sugerida = 24
@@ -573,8 +575,10 @@ def run_cron_discovery(db: Session, servidor_id: int, credencial_id: int):
             elif "*/" in sched: # Ej: */2 * * * * (cada 2 min) o 0 */4 * * * (cada 4 horas)
                 parts = sched.split()
                 if "*/" in parts[1]: # Horas
-                    try: freq_sugerida = int(parts[1].split("/")[1])
-                    except: pass
+                    try:
+                        freq_sugerida = int(parts[1].split("/")[1])
+                    except (ValueError, IndexError):
+                        pass
                 elif "*/" in parts[0]: # Minutos
                     # Si es cada X minutos, la frecuencia en horas es < 1, pero el modelo pide INT
                     # Sugerimos 1 hora como mínimo o lo que más se acerque
@@ -587,7 +591,7 @@ def run_cron_discovery(db: Session, servidor_id: int, credencial_id: int):
                 "frecuencia_sugerida_horas": freq_sugerida,
                 "nombre_sugerido": f"Política: {task['command'].split('/')[-1]}"
             })
-            
+
         return {
             "servidor": servidor.nombre_servidor,
             "ip": servidor.direccion_ip,
@@ -606,29 +610,29 @@ def run_bulk_backups_discovery(db: Session, user_id: int):
     las ejecuciones encontradas.
     """
     rutas = db.query(RutaRespaldo).all()
-    
+
     summary = {
         "total_rutas_procesadas": 0,
         "total_respaldos_registrados": 0,
         "servidores_escaneados": [],
         "errores": []
     }
-    
+
     # Tracking de servidores procesados por IP para el resumen
     processed_servers = set()
-    
+
     for ruta in rutas:
         servidor = db.query(Servidor).filter(Servidor.id_servidor == ruta.id_servidor).first()
         if not servidor:
             continue
-            
+
         # 1. Obtener la credencial SSH activa del servidor
         credencial = db.query(CredencialAcceso).filter(
             CredencialAcceso.id_servidor == servidor.id_servidor,
             CredencialAcceso.id_tipo_acceso == 1,  # Acceso SSH
             CredencialAcceso.id_estado_credencial == 1  # Activa
         ).first()
-        
+
         if not credencial:
             summary["errores"].append({
                 "servidor": servidor.nombre_servidor,
@@ -636,7 +640,7 @@ def run_bulk_backups_discovery(db: Session, user_id: int):
                 "error": "No cuenta con credenciales SSH activas"
             })
             continue
-            
+
         # 2. Buscar todas las instancias registradas en este servidor
         instancias = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_servidor == servidor.id_servidor).all()
         if not instancias:
@@ -646,12 +650,12 @@ def run_bulk_backups_discovery(db: Session, user_id: int):
                 "error": "No se encontraron instancias DBMS registradas"
             })
             continue
-            
+
         summary["total_rutas_procesadas"] += 1
         if servidor.direccion_ip not in processed_servers:
             processed_servers.add(servidor.direccion_ip)
             summary["servidores_escaneados"].append(servidor.direccion_ip)
-            
+
         # 3. Ejecutar el descubrimiento por cada instancia
         for instancia in instancias:
             try:
@@ -673,7 +677,7 @@ def run_bulk_backups_discovery(db: Session, user_id: int):
                     "ruta": ruta.path,
                     "error": str(e)
                 })
-                
+
     # Agregar un registro de auditoría global
     bitacora = Bitacora(
         entidad_afectada="Respaldo (Global Sync)",
@@ -684,7 +688,7 @@ def run_bulk_backups_discovery(db: Session, user_id: int):
     )
     db.add(bitacora)
     db.commit()
-    
+
     return summary
 
 def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, credencial_id: int, ruta_id: int, user_id: int, days: int = 0, deep: bool = True):
@@ -695,10 +699,10 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
     servidor = db.query(Servidor).filter(Servidor.id_servidor == servidor_id).first()
     ruta = db.query(RutaRespaldo).filter(RutaRespaldo.id_ruta == ruta_id).first()
     credencial = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == credencial_id).first()
-    
-    if not servidor or not ruta or not credencial: 
+
+    if not servidor or not ruta or not credencial:
         return {"error": "Servidor, Ruta o Credencial no encontrados"}
-    
+
     # Validación de pertenencia de ruta
     if ruta.id_servidor != servidor.id_servidor:
         return {"error": f"La ruta {ruta.path} no pertenece al servidor {servidor.nombre_servidor}"}
@@ -706,12 +710,12 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
     client = None
     try:
         client = get_ssh_connection(servidor, credencial, use_pool=True)
-        
+
         import shlex
         safe_path = shlex.quote(ruta.path)
         maxdepth_clause = "" if deep else "-maxdepth 1"
         mtime_clause = f"-mtime -{int(days)}" if days > 0 else ""
-        
+
         found_files = []
         if not servidor.es_legacy:
             cmd = f"find {safe_path} {maxdepth_clause} {mtime_clause} -type f -printf '%p|%s|%TY-%Tm-%Td %TH:%TM:%TS\\n' 2>/dev/null"
@@ -721,7 +725,7 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
                     if '|' in line:
                         parts = line.split('|')
                         found_files.append({
-                            "path": parts[0], 
+                            "path": parts[0],
                             "size": int(parts[1]),
                             "mtime": parts[2]
                         })
@@ -744,7 +748,8 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
                                 mtime = f"{parts[5]} {parts[6]} {parts[7]}"
                                 path_file = parts[8]
                             found_files.append({"path": path_file, "size": size, "mtime": mtime})
-                        except: continue
+                        except (ValueError, IndexError):
+                            continue
 
         # Deduplicar
         seen_paths = set()
@@ -755,7 +760,7 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
                 dedup_files.append(f)
 
         # Buscar todas las instancias de este servidor
-        from app.models.infrastructure_models import InstanciaDBMS, BaseDeDatos
+        from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS
         instances = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_servidor == servidor_id).all()
         instance_ids = [inst.id_instancia for inst in instances]
         databases = db.query(BaseDeDatos).filter(BaseDeDatos.id_instancia.in_(instance_ids)).all() if instance_ids else []
@@ -765,7 +770,7 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
         for bd in databases:
             # Buscar archivos de respaldo coincidentes
             matching_files = [f for f in dedup_files if bd.nombre_base.lower() in f["path"].lower()]
-            
+
             # Obtener política
             asignacion = db.query(AsignacionPoliticaBD).filter(AsignacionPoliticaBD.id_base_datos == bd.id_base_datos).first()
             politica_nombre = "Sin política"
@@ -805,10 +810,10 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
 
         # Auditoría
         nueva_bitacora = Bitacora(
-            entidad_afectada="Respaldo (Server Custom Check)", 
-            id_entidad=servidor_id, 
-            descripcion_evento=f"Escaneo personalizado SSH en {ruta.path} (days={days}, deep={deep}). Bases: {len(databases)}, Encontradas: {sum(1 for r in results if r['archivo_encontrado'])}", 
-            id_usuario=user_id, 
+            entidad_afectada="Respaldo (Server Custom Check)",
+            id_entidad=servidor_id,
+            descripcion_evento=f"Escaneo personalizado SSH en {ruta.path} (days={days}, deep={deep}). Bases: {len(databases)}, Encontradas: {sum(1 for r in results if r['archivo_encontrado'])}",
+            id_usuario=user_id,
             id_tipo_evento=6
         )
         db.add(nueva_bitacora)

@@ -1,20 +1,22 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from sqlalchemy.orm import Session
 from typing import List
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import ServidorCreate, ServidorResponse, ServidorUpdate
-from app.services import infrastructure_crud, audit_crud
-from app.services.infrastructure.import_service import process_infrastructure_csv
-from app.core.dependencies import get_current_user
-from app.models.user_models import User
-from app.core.exceptions import AssetNotFoundException, CMDBConflictException
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from icmplib import ping
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_user
+from app.core.exceptions import AssetNotFoundException, CMDBConflictException
+from app.db.postgres.postgres_connection import get_db as get_pg_db
+from app.models.user_models import User
+from app.schemas import ServidorCreate, ServidorResponse, ServidorUpdate
+from app.services import audit_crud, infrastructure_crud
+from app.services.infrastructure.import_service import process_infrastructure_csv
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 @router.post("/import-bulk")
 async def import_servers_bulk(
-    file: UploadFile = File(...), 
+    file: UploadFile = File(...),
     db: Session = Depends(get_pg_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -23,7 +25,7 @@ async def import_servers_bulk(
     """
     if not file.filename.endswith('.csv'):
         raise HTTPException(status_code=400, detail="El archivo debe ser un CSV")
-    
+
     contents = await file.read()
     try:
         summary = process_infrastructure_csv(db, contents, current_user.id_usuario)
@@ -34,12 +36,12 @@ async def import_servers_bulk(
 @router.post("/", response_model=ServidorResponse, status_code=status.HTTP_201_CREATED)
 def create_server(servidor: ServidorCreate, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
     new_server = infrastructure_crud.create_servidor(db, servidor)
-    
+
     if not new_server:
         raise CMDBConflictException(
             detail=f"Ya existe un servidor registrado con la IP: {servidor.direccion_ip}"
         )
-    
+
     # Auditoría
     audit_crud.log_event(
         db=db,
@@ -97,7 +99,7 @@ def update_server(servidor_id: int, servidor_update: ServidorUpdate, db: Session
             asset_type="Servidor",
             detail=f"No se pudo actualizar, el servidor con ID {servidor_id} no existe"
         )
-    
+
     # Auditoría
     audit_crud.log_event(
         db=db,
@@ -116,7 +118,7 @@ def delete_server(servidor_id: int, db: Session = Depends(get_pg_db), current_us
             asset_type="Servidor",
             detail=f"No se pudo eliminar, el servidor con ID {servidor_id} no existe"
         )
-    
+
     # Auditoría
     audit_crud.log_event(
         db=db,

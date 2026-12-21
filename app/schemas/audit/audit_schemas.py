@@ -1,6 +1,8 @@
-from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional
+
+from pydantic import BaseModel, ConfigDict
+
 
 # Schemas para Tipo de Evento de Auditoría
 class TipoEventoBase(BaseModel):

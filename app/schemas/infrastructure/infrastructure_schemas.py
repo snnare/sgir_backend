@@ -1,7 +1,8 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional, List, Dict, Any
 from datetime import datetime
 from decimal import Decimal
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, ConfigDict
 
 # --- Catálogos ---
 
@@ -116,7 +117,7 @@ class CredencialEnriquecidaResponse(BaseModel):
     servidor_nombre: Optional[str] = None
     tipo: TipoAccesoResponse
     estado: Optional[BaseModel] = None # Usaremos un esquema genérico para el estado
-    
+
     model_config = ConfigDict(from_attributes=True)
 
 # Para el estado, usaremos uno simple

@@ -1,14 +1,25 @@
-from sqlalchemy.orm import Session
 from typing import List, Optional
+
+from sqlalchemy.orm import Session
+
 from app.models.backup_models import (
-    RutaRespaldo, PoliticaRespaldo, AsignacionPoliticaBD, Respaldo,
-    TipoRespaldo, TipoAlmacenamiento
+    AsignacionPoliticaBD,
+    PoliticaRespaldo,
+    Respaldo,
+    RutaRespaldo,
+    TipoAlmacenamiento,
+    TipoRespaldo,
 )
 from app.schemas import (
-    RutaRespaldoCreate, RutaRespaldoUpdate,
-    PoliticaRespaldoCreate, PoliticaRespaldoUpdate,
-    RespaldoCreate, AsignacionPoliticaBDCreate,
-    TipoRespaldoCreate, TipoAlmacenamientoCreate
+    AsignacionPoliticaBDCreate,
+    AutoAsignarPoliticaRequest,
+    PoliticaRespaldoCreate,
+    PoliticaRespaldoUpdate,
+    RespaldoCreate,
+    RutaRespaldoCreate,
+    RutaRespaldoUpdate,
+    TipoAlmacenamientoCreate,
+    TipoRespaldoCreate,
 )
 
 # --- Catálogos ---
@@ -124,8 +135,9 @@ def get_politica_assets_grouped(db: Session, id_politica: int) -> Optional[dict]
     agrupándolas por servidor y motor DBMS.
     """
     from sqlalchemy.orm import joinedload
-    from app.models.infrastructure_models import DBMS, Servidor, InstanciaDBMS, BaseDeDatos
+
     from app.models.backup_models import PoliticaRespaldo
+    from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS
 
     politica = db.query(PoliticaRespaldo).options(
         joinedload(PoliticaRespaldo.bases_datos)
@@ -145,12 +157,12 @@ def get_politica_assets_grouped(db: Session, id_politica: int) -> Optional[dict]
         instancia = db_obj.instancia
         servidor = instancia.servidor
         motor = instancia.dbms
-        
+
         server_key = (servidor.direccion_ip, f"{motor.nombre_dbms} {motor.version}")
-        
+
         if server_key not in grupos:
             grupos[server_key] = []
-            
+
         grupos[server_key].append({
             "id_base_datos": db_obj.id_base_datos,
             "nombre_base": db_obj.nombre_base,
@@ -218,15 +230,15 @@ def get_rutas_respaldo_detalladas(db: Session) -> List[dict]:
     """
     Retorna todas las rutas de respaldo detalladas con IP del servidor, path, descripción y nombre del estado.
     """
-    from app.models.user_models import UserStatus
     from app.models.infrastructure_models import Servidor
-    
+    from app.models.user_models import UserStatus
+
     results = db.query(RutaRespaldo, Servidor, UserStatus).join(
         Servidor, RutaRespaldo.id_servidor == Servidor.id_servidor
     ).join(
         UserStatus, RutaRespaldo.id_estado_ruta == UserStatus.id_estado
     ).all()
-    
+
     return [
         {
             "ip": srv.direccion_ip,
@@ -241,9 +253,10 @@ def get_politicas_resumen_global(db: Session) -> List[dict]:
     """
     Retorna un resumen global de todas las políticas de respaldo y las bases de datos / servidores asignados.
     """
-    from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS, Servidor, DBMS
     from sqlalchemy.sql import func
-    
+
+    from app.models.infrastructure_models import DBMS, BaseDeDatos, InstanciaDBMS, Servidor
+
     query = db.query(
         PoliticaRespaldo.nombre_politica.label("politica"),
         Servidor.direccion_ip.label("ip_servidor"),
@@ -256,9 +269,9 @@ def get_politicas_resumen_global(db: Session) -> List[dict]:
      .join(DBMS, InstanciaDBMS.id_dbms == DBMS.id_dbms)\
      .join(Servidor, InstanciaDBMS.id_servidor == Servidor.id_servidor)\
      .order_by(PoliticaRespaldo.nombre_politica, Servidor.direccion_ip, BaseDeDatos.nombre_base)
-     
+
     resultados = query.all()
-    
+
     return [
         {
             "politica": r.politica,
@@ -272,11 +285,12 @@ def get_politicas_resumen_global(db: Session) -> List[dict]:
 
 
 def auto_associate_policy_to_databases(db: Session, payload: "AutoAsignarPoliticaRequest", user_id: int):
-    from fastapi import HTTPException
     import re
-    from app.models.infrastructure_models import Servidor, InstanciaDBMS, BaseDeDatos
+
+    from fastapi import HTTPException
+
     from app.models.audit_model import Bitacora
-    from app.schemas import AutoAsignarPoliticaRequest
+    from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS, Servidor
 
     # 1. Validar que la política exista
     politica = db.query(PoliticaRespaldo).filter(PoliticaRespaldo.id_politica == payload.id_politica).first()
@@ -290,10 +304,10 @@ def auto_associate_policy_to_databases(db: Session, payload: "AutoAsignarPolitic
 
     # 3. Procesar y normalizar el listado de bases de datos
     db_names_requested = [
-        name.strip() for name in re.split(r'[,\n\r]+', payload.bases_datos_raw) 
+        name.strip() for name in re.split(r'[,\n\r]+', payload.bases_datos_raw)
         if name.strip()
     ]
-    
+
     if not db_names_requested:
         raise HTTPException(status_code=400, detail="El listado de bases de datos está vacío.")
 
@@ -310,7 +324,7 @@ def auto_associate_policy_to_databases(db: Session, payload: "AutoAsignarPolitic
     # 5. Validar pertenencia y existencia
     missing_dbs = []
     valid_db_ids = []
-    
+
     for name in db_names_requested:
         name_lower = name.lower()
         if name_lower in server_dbs_map:
@@ -320,7 +334,7 @@ def auto_associate_policy_to_databases(db: Session, payload: "AutoAsignarPolitic
 
     if missing_dbs:
         raise HTTPException(
-            status_code=400, 
+            status_code=400,
             detail={
                 "message": "Algunas bases de datos no existen o no están registradas en este servidor.",
                 "missing_databases": missing_dbs
@@ -349,7 +363,7 @@ def auto_associate_policy_to_databases(db: Session, payload: "AutoAsignarPolitic
         id_tipo_evento=5  # Tipo de evento de ejecución/asignación
     )
     db.add(nueva_bitacora)
-    
+
     db.commit()
 
     return {
@@ -364,7 +378,7 @@ def get_historial_respaldos_enriquecido(db: Session, id_base_datos: Optional[int
     Retorna el historial de ejecuciones de respaldos enriquecido con
     detalles de servidor, IP, DBMS, bases de datos y criticidades.
     """
-    from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS, Servidor, DBMS, NivelCriticidad
+    from app.models.infrastructure_models import DBMS, BaseDeDatos, InstanciaDBMS, NivelCriticidad, Servidor
     from app.models.user_models import UserStatus
 
     query = db.query(

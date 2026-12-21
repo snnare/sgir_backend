@@ -1,5 +1,7 @@
 from pymongo import MongoClient
+
 from app.schemas import MongoConnectivityMetrics
+
 
 def get_group_a_connectivity(client: MongoClient) -> MongoConnectivityMetrics:
     """

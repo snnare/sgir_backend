@@ -1,5 +1,6 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 
 def get_group_a_connectivity(remote_db: Session) -> dict:
     """
@@ -7,13 +8,13 @@ def get_group_a_connectivity(remote_db: Session) -> dict:
     """
     # 1. Conexiones Activas
     active_conn = remote_db.execute(text("SELECT count(*) FROM v$session WHERE status = 'ACTIVE'")).scalar()
-    
+
     # 2. Conexiones Máximas (Parámetro processes)
     max_conn = remote_db.execute(text("SELECT value FROM v$parameter WHERE name = 'processes'")).scalar()
-    
+
     # 3. Total de PDBs (Bases de datos lógicas)
     total_dbs = remote_db.execute(text("SELECT count(*) FROM v$pdbs")).scalar()
-    
+
     return {
         "status": "UP",
         "active_connections": active_conn,

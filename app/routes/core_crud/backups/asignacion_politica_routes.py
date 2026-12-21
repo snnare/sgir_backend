@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import AsignacionPoliticaBDCreate, AutoAsignarPoliticaRequest, AutoAsignarPoliticaResponse
-from app.services import backup_crud, audit_crud
+
 from app.core.dependencies import get_current_user
+from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
+from app.schemas import AsignacionPoliticaBDCreate, AutoAsignarPoliticaRequest, AutoAsignarPoliticaResponse
+from app.services import audit_crud, backup_crud
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -38,8 +38,8 @@ def eliminar_asignacion(id_base_datos: int, id_politica: int, db: Session = Depe
 
 @router.post("/auto-asociar", response_model=AutoAsignarPoliticaResponse, status_code=status.HTTP_200_OK)
 def auto_asociar_politica_bds(
-    payload: AutoAsignarPoliticaRequest, 
-    db: Session = Depends(get_pg_db), 
+    payload: AutoAsignarPoliticaRequest,
+    db: Session = Depends(get_pg_db),
     current_user: User = Depends(get_current_user)
 ):
     """

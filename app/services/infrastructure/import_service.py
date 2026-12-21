@@ -1,11 +1,22 @@
 import csv
 import io
+from typing import Dict
+
 from sqlalchemy.orm import Session
-from app.models.infrastructure_models import Servidor, CredencialAcceso, InstanciaDBMS, NivelCriticidad, TipoAcceso, DBMS, ServidorParticion
-from app.models.user_models import UserStatus
-from app.models.audit_model import Bitacora
+
 from app.core.security.encryption import encrypt_password
-from typing import List, Dict, Any
+from app.models.audit_model import Bitacora
+from app.models.infrastructure_models import (
+    DBMS,
+    CredencialAcceso,
+    InstanciaDBMS,
+    NivelCriticidad,
+    Servidor,
+    ServidorParticion,
+    TipoAcceso,
+)
+from app.models.user_models import UserStatus
+
 
 def normalize_text(text: str) -> str:
     """Normaliza texto para facilitar el matching (minúsculas y sin espacios extra)."""
@@ -30,9 +41,9 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
     """
     stream = io.StringIO(file_content.decode("utf-8"))
     reader = csv.DictReader(stream)
-    
+
     catalogs = get_catalogs(db)
-    
+
     summary = {
         "total_filas": 0,
         "servidores_procesados": 0,
@@ -40,7 +51,7 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
         "credenciales_procesadas": 0,
         "errores": []
     }
-    
+
     # Cache temporal para no re-consultar servidores creados en el mismo CSV
     processed_ips = {} # {direccion_ip: id_servidor}
 
@@ -88,7 +99,7 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
 
             # 2.1 MANEJO DE PARTICIONES
             paths_raw = row.get("particiones") or row.get("paths")
-            
+
             # Si está vacío o no existe, por defecto es la raíz /
             if not paths_raw or not paths_raw.strip():
                 paths_raw = "/"
@@ -97,16 +108,16 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
             clean_paths = paths_raw.strip()
             if clean_paths.startswith('(') and clean_paths.endswith(')'):
                 clean_paths = clean_paths[1:-1]
-            
+
             paths_list = [p.strip() for p in clean_paths.split(',') if p.strip()]
-            
+
             for p_path in paths_list:
                 # Evitar duplicados para este servidor
                 exists = db.query(ServidorParticion).filter(
                     ServidorParticion.id_servidor == servidor_id,
                     ServidorParticion.path == p_path
                 ).first()
-                
+
                 if not exists:
                     nueva_part = ServidorParticion(
                         id_servidor=servidor_id,
@@ -122,7 +133,7 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
                     InstanciaDBMS.id_servidor == servidor_id,
                     InstanciaDBMS.nombre_instancia == row.get("nombre_instancia")
                 ).first()
-                
+
                 if not instancia:
                     nueva_inst = InstanciaDBMS(
                         nombre_instancia=row.get("nombre_instancia"),
@@ -176,5 +187,5 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
         )
         db.add(audit)
         db.commit()
-    
+
     return summary

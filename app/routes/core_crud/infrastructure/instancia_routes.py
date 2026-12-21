@@ -1,13 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
 from typing import List
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from app.schemas import InstanciaCreate, InstanciaUpdate, Instancia as InstanciaResponse
-from app.services import infrastructure_crud, audit_crud
-from app.core.dependencies import get_current_user
-from app.models.user_models import User
-from app.core.dynamic_db_core import get_dynamic_session
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_user
+from app.core.dynamic_db_core import get_dynamic_session
+from app.db.postgres.postgres_connection import get_db as get_pg_db
+from app.models.user_models import User
+from app.schemas import Instancia as InstanciaResponse
+from app.schemas import InstanciaCreate, InstanciaUpdate
+from app.services import audit_crud, infrastructure_crud
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -20,10 +23,10 @@ def test_db_connectivity(id_instancia: int, id_credencial: int, db: Session = De
     instancia = infrastructure_crud.get_instancia(db, id_instancia)
     credencial = infrastructure_crud.get_credencial(db, id_credencial)
     servidor = infrastructure_crud.get_servidor(db, instancia.id_servidor) if instancia else None
-    
+
     if not instancia or not credencial or not servidor:
         raise HTTPException(status_code=404, detail="Instancia, Servidor o Credencial no encontrados")
-    
+
     # Validar que sea MySQL (2, 3) u Oracle (4)
     if instancia.id_dbms not in [2, 3, 4]:
         raise HTTPException(status_code=400, detail="Este test solo soporta MySQL (5/8) y Oracle (19c) actualmente")
@@ -33,13 +36,13 @@ def test_db_connectivity(id_instancia: int, id_credencial: int, db: Session = De
         # Intentar obtener sesión dinámica
         # Para Oracle, podríamos necesitar pasar el nombre de la instancia como db_name
         session = get_dynamic_session(
-            servidor, 
-            credencial, 
-            instancia.id_dbms, 
-            db_name=instancia.nombre_instancia, 
+            servidor,
+            credencial,
+            instancia.id_dbms,
+            db_name=instancia.nombre_instancia,
             parametros=instancia.parametros_conexion
         )
-        
+
         # Ejecutar consulta de validación adaptada al motor
         if instancia.id_dbms == 4:
             # Oracle: Consultar banner de versión
@@ -47,9 +50,9 @@ def test_db_connectivity(id_instancia: int, id_credencial: int, db: Session = De
         else:
             # MySQL: Función version()
             query = text("SELECT VERSION()")
-            
+
         version = session.execute(query).scalar()
-        
+
         # Auditoría del test exitoso
         audit_crud.log_event(
             db=db,
@@ -59,7 +62,7 @@ def test_db_connectivity(id_instancia: int, id_credencial: int, db: Session = De
             descripcion=f"Test DB exitoso en {servidor.direccion_ip}:{instancia.puerto}. Versión: {version}",
             tipo_evento_id=5 # Ejecución
         )
-        
+
         return {
             "status": "success",
             "message": f"Conexión exitosa a la base de datos en {servidor.direccion_ip}:{instancia.puerto}",
@@ -69,7 +72,7 @@ def test_db_connectivity(id_instancia: int, id_credencial: int, db: Session = De
                 "puerto_utilizado": instancia.puerto
             }
         }
-        
+
     except Exception as e:
         # Auditoría del fallo
         audit_crud.log_event(

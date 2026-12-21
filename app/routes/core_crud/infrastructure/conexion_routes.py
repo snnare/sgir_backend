@@ -1,16 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from app.db.postgres.postgres_connection import get_db as get_pg_db
-from pydantic import BaseModel
-import pymysql
+import oracledb
 import psycopg2
 import pymongo
-import oracledb
-import time
+import pymysql
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from app.schemas.infrastructure.infrastructure_schemas import ConnectionTestRequest
-from app.core.ssh_orchestrator import ssh_no_legacy, ssh_legacy
 from app.core.dependencies import get_current_user
+from app.core.ssh_orchestrator import ssh_legacy, ssh_no_legacy
+from app.db.postgres.postgres_connection import get_db as get_pg_db
+from app.schemas.infrastructure.infrastructure_schemas import ConnectionTestRequest
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -25,9 +23,8 @@ def test_oracle_legacy_connection(payload: ConnectionTestRequest, db: Session = 
     usuario = payload.usuario
     password = payload.password
 
-    from app.models.infrastructure_models import InstanciaDBMS, Servidor, CredencialAcceso
     from app.core.ssh_orchestrator import get_ssh_connection
-    from app.core.security.encryption import decrypt_password
+    from app.models.infrastructure_models import CredencialAcceso, InstanciaDBMS, Servidor
 
     # 1. Obtener SID desde el payload, o buscar en BD si existe la instancia para obtener parametros_conexion (SID)
     sid = payload.oracle_sid
@@ -144,7 +141,7 @@ def test_db_connection(motor: str, payload: ConnectionTestRequest):
     puerto = payload.puerto
     usuario = payload.usuario
     password = payload.password
-    
+
     if not puerto:
         raise HTTPException(status_code=400, detail="El puerto es obligatorio para bases de datos.")
 
@@ -179,20 +176,20 @@ def test_db_connection(motor: str, payload: ConnectionTestRequest):
                 else:
                     raise e
             return {"status": "success", "message": "Conexión exitosa con MySQL"}
-            
+
         elif motor.lower() == "postgresql":
             # Usar 'postgres' como db por defecto
             conn = psycopg2.connect(host=ip, port=puerto, user=usuario, password=password, dbname="postgres", connect_timeout=5)
             conn.close()
             return {"status": "success", "message": "Conexión exitosa con PostgreSQL"}
-            
+
         elif motor.lower() == "mongodb":
             client = pymongo.MongoClient(host=ip, port=puerto, username=usuario, password=password, serverSelectionTimeoutMS=5000)
             # El ping forzará la conexión
             client.admin.command('ping')
             client.close()
             return {"status": "success", "message": "Conexión exitosa con MongoDB"}
-            
+
         elif motor.lower() == "oracle":
             try:
                 sid = payload.oracle_sid or "ORCL"
@@ -205,18 +202,18 @@ def test_db_connection(motor: str, payload: ConnectionTestRequest):
                 # DPY-3010 / DPY-6005 significa versión no soportada pero listener/red responden OK!
                 if "DPY-3010" in error_str or "DPY-6005" in error_str:
                     return {"status": "success", "message": "Conexión de red y listener exitosa con Oracle legacy (vía Thin mode bypass para versión 10g)"}
-                
+
                 # Para otros errores (ORA-12514 / ORA-01017)
                 error_obj = getattr(e, 'args', [None])[0]
                 error_code = getattr(error_obj, 'code', None) if error_obj else None
                 if error_code in (12514, 1017):
                     return {"status": "success", "message": "Conexión de red y listener exitosa con Oracle (Validación de credencial/SID pendiente en la BD final)"}
-                
+
                 raise e
-                
+
         elif motor.lower() == "sqlserver":
             return {"status": "error", "message": "Driver de SQL Server no implementado en backend actualmente"}
-            
+
         else:
             raise HTTPException(status_code=400, detail=f"Motor {motor} no soportado para test dinámico")
 

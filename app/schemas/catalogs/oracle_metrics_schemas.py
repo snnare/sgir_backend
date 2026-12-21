@@ -1,7 +1,9 @@
-from pydantic import BaseModel
-from typing import Optional, List
 from datetime import datetime
 from decimal import Decimal
+from typing import Optional
+
+from pydantic import BaseModel
+
 
 # Grupo A: Conectividad e Inventario
 class ConnectivityMetrics(BaseModel):
