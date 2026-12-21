@@ -11,6 +11,7 @@ import time
 from app.routes import core_crud_router, router as reports_router
 from app.routes.healths import health_router
 from app.routes.monitoring import m1_router, m2_router, m3_router
+from app.core.config_core import settings
 from app.core.scheduler_manager import start_scheduler, stop_scheduler, pause_scheduler
 from app.core.exceptions import SGIRBaseException
 
@@ -165,7 +166,7 @@ async def general_exception_handler(request: Request, exc: Exception):
     print(f"[EXC] General exception caught during {request.method} {request.url.path}: {str(exc)}")
     traceback.print_exc()
     timestamp = datetime.now(timezone.utc).isoformat()
-    detail_msg = str(exc)
+    detail_msg = str(exc) if settings.DEBUG else "Error interno del servidor"
     
     content = {
         "success": False,
@@ -186,7 +187,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Especificar de que ips se puede acceder
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

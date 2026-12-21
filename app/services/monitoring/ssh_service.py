@@ -707,12 +707,14 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
     try:
         client = get_ssh_connection(servidor, credencial, use_pool=True)
         
+        import shlex
+        safe_path = shlex.quote(ruta.path)
         maxdepth_clause = "" if deep else "-maxdepth 1"
-        mtime_clause = f"-mtime -{days}" if days > 0 else ""
+        mtime_clause = f"-mtime -{int(days)}" if days > 0 else ""
         
         found_files = []
         if not servidor.es_legacy:
-            cmd = f"find {ruta.path} {maxdepth_clause} {mtime_clause} -type f -printf '%p|%s|%TY-%Tm-%Td %TH:%TM:%TS\\n' 2>/dev/null"
+            cmd = f"find {safe_path} {maxdepth_clause} {mtime_clause} -type f -printf '%p|%s|%TY-%Tm-%Td %TH:%TM:%TS\\n' 2>/dev/null"
             output = discovery_provider.execute_command(client, cmd)
             if output:
                 for line in output.split('\n'):
@@ -724,10 +726,10 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
                             "mtime": parts[2]
                         })
         else:
-            cmd = f"find {ruta.path} {maxdepth_clause} {mtime_clause} -type f -exec ls -nl --time-style=long-iso {{}} \\; 2>/dev/null"
+            cmd = f"find {safe_path} {maxdepth_clause} {mtime_clause} -type f -exec ls -nl --time-style=long-iso {{}} \\; 2>/dev/null"
             output = discovery_provider.execute_command(client, cmd)
             if not output:
-                cmd = f"find {ruta.path} {maxdepth_clause} {mtime_clause} -type f -exec ls -nl {{}} \\; 2>/dev/null"
+                cmd = f"find {safe_path} {maxdepth_clause} {mtime_clause} -type f -exec ls -nl {{}} \\; 2>/dev/null"
                 output = discovery_provider.execute_command(client, cmd)
             if output:
                 for line in output.split('\n'):

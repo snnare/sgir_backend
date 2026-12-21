@@ -1,4 +1,5 @@
 from decimal import Decimal
+import shlex
 
 def execute_command(client, command: str) -> str:
     stdin, stdout, stderr = client.exec_command(command)
@@ -32,7 +33,8 @@ def get_metrics_modern(client, partition_paths: list[str] = None) -> dict:
 
     # Disco: Procesar cada partición
     for path in partition_paths:
-        disk_cmd = f"df -h {path} | tail -1 | awk '{{print $5}}' | sed 's/%//' | sed 's/,/./'"
+        safe_path = shlex.quote(path)
+        disk_cmd = f"df -h {safe_path} | tail -1 | awk '{{print $5}}' | sed 's/%//' | sed 's/,/./'"
         try:
             val = float(execute_command(client, disk_cmd))
             metrics[f'Disk_Usage({path})'] = Decimal(str(round(val, 2)))
@@ -76,7 +78,8 @@ def get_metrics_legacy(client, partition_paths: list[str] = None) -> dict:
 
     # Disco: Procesar cada partición
     for path in partition_paths:
-        disk_cmd = f"df -h {path} | tail -1 | awk '{{print $5}}' | sed 's/%//' | sed 's/,/./'"
+        safe_path = shlex.quote(path)
+        disk_cmd = f"df -h {safe_path} | tail -1 | awk '{{print $5}}' | sed 's/%//' | sed 's/,/./'"
         try:
             val = float(execute_command(client, disk_cmd))
             metrics[f'Disk_Usage({path})'] = Decimal(str(round(val, 2)))

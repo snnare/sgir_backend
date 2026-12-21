@@ -77,11 +77,18 @@ class Settings(BaseSettings):
     def MONGODB_URL(self) -> str:
         return f"mongodb://{self.MONGODB_USER}:{self.MONGODB_PASSWORD}@{self.MONGODB_HOST}:{self.MONGODB_PORT}/?authSource={self.MONGODB_AUTH_DB}"
 
-    # Security
+    # Security & App Runtime
     SECRET_KEY: str = "your-secret-key-here"  # CHANGE THIS IN PRODUCTION
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     ACCESS_TOKEN_EXPIRE_DAYS_REMEMBER: int = 7
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+    ]
+    LOCAL_BACKUPS_DIR: str = "/tmp/storage/backups"
+    DEBUG: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

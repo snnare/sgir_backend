@@ -7,13 +7,30 @@ from fastapi import HTTPException
 from app.models.backup_models import Respaldo, RutaRespaldo, TipoAlmacenamiento
 from app.models.infrastructure_models import Servidor, CredencialAcceso, BaseDeDatos, InstanciaDBMS
 from app.models.audit_model import Bitacora
+from app.core.config_core import settings
 from app.core.ssh_orchestrator import get_ssh_connection
 import logging
 
 logger = logging.getLogger("replication_service")
 
-# Directorio local por defecto (ubicado en /tmp para evitar problemas de permisos de escritura con sgir_user en Docker)
-LOCAL_BACKUPS_DIR = "/tmp/storage/backups"
+# Directorio local configurable (por defecto en /tmp para compatibilidad con sgir_user en contenedores)
+LOCAL_BACKUPS_DIR = settings.LOCAL_BACKUPS_DIR
+
+
+def _safe_local_path(base_dir: str, filename: str) -> str:
+    """Construye una ruta local segura evitando path traversal (../) y separadores."""
+    if not filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Nombre de archivo de respaldo inválido")
+
+    clean_name = os.path.basename(filename.strip())
+    if not clean_name or clean_name in {".", ".."} or clean_name != filename.strip():
+        raise HTTPException(status_code=400, detail="Nombre de archivo de respaldo inválido")
+
+    base_real = os.path.realpath(base_dir)
+    target_real = os.path.realpath(os.path.join(base_real, clean_name))
+    if os.path.commonpath([base_real, target_real]) != base_real or target_real == base_real:
+        raise HTTPException(status_code=400, detail="Ruta de archivo fuera del directorio permitido")
+    return target_real
 
 
 
@@ -54,7 +71,7 @@ def download_to_local(db: Session, respaldo_id: int, user_id: int) -> dict:
 
     # Asegurar que el directorio local exista
     os.makedirs(LOCAL_BACKUPS_DIR, exist_ok=True)
-    local_path = os.path.join(LOCAL_BACKUPS_DIR, respaldo.nombre_archivo)
+    local_path = _safe_local_path(LOCAL_BACKUPS_DIR, respaldo.nombre_archivo)
 
     # Iniciar conexión SSH
     client = get_ssh_connection(servidor, credencial, use_pool=True)
@@ -174,7 +191,7 @@ def replicate_to_external(db: Session, respaldo_id: int, destino_ruta_id: int, u
     # Descarga temporal
     temp_dir = os.path.join(LOCAL_BACKUPS_DIR, "temp")
     os.makedirs(temp_dir, exist_ok=True)
-    temp_local_path = os.path.join(temp_dir, respaldo.nombre_archivo)
+    temp_local_path = _safe_local_path(temp_dir, respaldo.nombre_archivo)
     
     # 1. Conexión Origen -> Descargar
     client_src = get_ssh_connection(servidor_src, cred_src, use_pool=True)
@@ -255,9 +272,9 @@ def download_raw_to_local(db: Session, servidor_id: int, credencial_id: int, rem
     if not servidor or not credencial:
         raise HTTPException(status_code=404, detail="Servidor o Credencial no encontrados")
         
-    file_name = remote_path.split('/')[-1]
+    file_name = os.path.basename(remote_path.rstrip("/"))
     os.makedirs(LOCAL_BACKUPS_DIR, exist_ok=True)
-    local_path = os.path.join(LOCAL_BACKUPS_DIR, file_name)
+    local_path = _safe_local_path(LOCAL_BACKUPS_DIR, file_name)
 
     # Iniciar conexión SSH
     client = get_ssh_connection(servidor, credencial, use_pool=True)
@@ -319,10 +336,10 @@ def replicate_raw_to_external(db: Session, servidor_id: int, credencial_id: int,
     if not cred_dst:
         raise HTTPException(status_code=400, detail="No se encontró credencial SSH destino")
 
-    file_name = remote_path.split('/')[-1]
+    file_name = os.path.basename(remote_path.rstrip("/"))
     temp_dir = os.path.join(LOCAL_BACKUPS_DIR, "temp")
     os.makedirs(temp_dir, exist_ok=True)
-    temp_local_path = os.path.join(temp_dir, file_name)
+    temp_local_path = _safe_local_path(temp_dir, file_name)
     
     client_src = get_ssh_connection(servidor_src, cred_src, use_pool=True)
     sftp_src = None

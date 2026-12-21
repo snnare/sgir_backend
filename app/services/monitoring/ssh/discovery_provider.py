@@ -1,3 +1,6 @@
+import shlex
+
+
 def execute_command(client, command: str) -> str:
     stdin, stdout, stderr = client.exec_command(command)
     return stdout.read().decode('utf-8').strip()
@@ -8,7 +11,9 @@ def search_files_modern(client, path: str, extension: str) -> list:
     Retorna lista de diccionarios con {path, size_bytes, mtime}.
     """
     # %p|%s|%TY-%Tm-%Td %TH:%TM:%TS
-    cmd = f"find {path} -name '*{extension}' -type f -printf '%p|%s|%TY-%Tm-%Td %TH:%TM:%TS\\n' 2>/dev/null"
+    safe_path = shlex.quote(path)
+    safe_pattern = shlex.quote(f"*{extension}")
+    cmd = f"find {safe_path} -name {safe_pattern} -type f -printf '%p|%s|%TY-%Tm-%Td %TH:%TM:%TS\\n' 2>/dev/null"
     output = execute_command(client, cmd)
     if not output:
         return []
@@ -32,12 +37,14 @@ def search_files_legacy(client, path: str, extension: str) -> list:
     # Usamos ls -nl --time-style=long-iso si está disponible, o simplemente ls -nl
     # Para máxima compatibilidad en legacy puro, ls -nl suele dar:
     # -rw-r--r-- 1 1000 1000 1024 May 12 10:00 /path/file.sql
-    cmd = f"find {path} -name '*{extension}' -type f -exec ls -nl --time-style=long-iso {{}} \\; 2>/dev/null"
+    safe_path = shlex.quote(path)
+    safe_pattern = shlex.quote(f"*{extension}")
+    cmd = f"find {safe_path} -name {safe_pattern} -type f -exec ls -nl --time-style=long-iso {{}} \\; 2>/dev/null"
     output = execute_command(client, cmd)
     
     # Si falla por --time-style, intentamos ls -nl estándar
     if not output:
-        cmd = f"find {path} -name '*{extension}' -type f -exec ls -nl {{}} \\; 2>/dev/null"
+        cmd = f"find {safe_path} -name {safe_pattern} -type f -exec ls -nl {{}} \\; 2>/dev/null"
         output = execute_command(client, cmd)
 
     if not output:
@@ -66,9 +73,10 @@ def list_recent_files_modern(client, path: str, days: int = 1, deep: bool = Fals
     Lista archivos modificados en los últimos 'n' días.
     Retorna lista de diccionarios con name, path y size_bytes.
     """
+    safe_path = shlex.quote(path)
     depth_filter = "" if deep else "-maxdepth 1"
-    mtime_filter = f"-mtime -{days}" if days > 0 else ""
-    cmd = f"find {path} {depth_filter} -type f {mtime_filter} -printf '%p|%s\\n' 2>/dev/null"
+    mtime_filter = f"-mtime -{int(days)}" if days > 0 else ""
+    cmd = f"find {safe_path} {depth_filter} -type f {mtime_filter} -printf '%p|%s\\n' 2>/dev/null"
     output = execute_command(client, cmd)
     if not output:
         return []
@@ -87,9 +95,10 @@ def list_recent_files_legacy(client, path: str, days: int = 1, deep: bool = Fals
     Lista archivos modificados recientemente en sistemas antiguos.
     Usa mtime de find (estándar POSIX).
     """
+    safe_path = shlex.quote(path)
     depth_filter = "" if deep else "-maxdepth 1"
-    mtime_filter = f"-mtime -{days}" if days > 0 else ""
-    cmd = f"find {path} {depth_filter} -type f {mtime_filter} -exec ls -nl {{}} \\; 2>/dev/null"
+    mtime_filter = f"-mtime -{int(days)}" if days > 0 else ""
+    cmd = f"find {safe_path} {depth_filter} -type f {mtime_filter} -exec ls -nl {{}} \\; 2>/dev/null"
     output = execute_command(client, cmd)
     if not output:
         return []
