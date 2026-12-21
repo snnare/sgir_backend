@@ -127,7 +127,7 @@ def run_unified_db_monitoring(db: Session, instancia_id: int, credencial_id: int
             ))
 
         nuevo_monitoreo.id_estado_monitoreo = 4 if raw_metrics["ping"] == 1 else 5
-        nuevo_monitoreo.fecha_fin = datetime.now()
+        nuevo_monitoreo.fecha_fin = datetime.now(timezone.utc)
         db.commit()
 
         return {"status": "success", "data": raw_metrics}

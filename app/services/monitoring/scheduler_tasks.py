@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from app.core.enums import DBMSId, EstadoGeneral, NivelAlerta, TipoAcceso
 from app.db.postgres.postgres_connection import SessionLocal
 from app.models.infrastructure_models import Servidor, InstanciaDBMS, CredencialAcceso, NivelCriticidad
 from app.services.monitoring.ssh_service import run_ssh_monitoring
@@ -95,13 +96,13 @@ def monitor_db_task(instancia_id: int, credencial_id: int):
         
         # 1. Ejecutar colector modular correspondiente
         metrics_result = None
-        if dbms_id == 2:  # MySQL 5
+        if dbms_id == DBMSId.MYSQL5:
             metrics_result = run_mysql5_modular_monitoring(db, instancia_id, credencial_id)
-        elif dbms_id == 3:  # MySQL 8
+        elif dbms_id == DBMSId.MYSQL8:
             metrics_result = run_mysql8_modular_monitoring(db, instancia_id, credencial_id)
-        elif dbms_id == 4:  # Oracle
+        elif dbms_id == DBMSId.ORACLE:
             metrics_result = run_oracle_modular_monitoring(db, instancia_id, credencial_id)
-        elif dbms_id == 5:  # MongoDB
+        elif dbms_id == DBMSId.MONGODB:
             metrics_result = run_mongodb_modular_monitoring(db, instancia_id, credencial_id)
             
         if not metrics_result or "error" in metrics_result:
@@ -109,7 +110,11 @@ def monitor_db_task(instancia_id: int, credencial_id: int):
             logger.error(f"Error recolectando métricas para instancia ID {instancia_id}: {error_msg}")
             
             # Persistir Monitoreo fallido y Alerta
-            nuevo_monitoreo = Monitoreo(id_servidor=servidor.id_servidor, id_estado_monitoreo=5, fecha_fin=datetime.now())
+            nuevo_monitoreo = Monitoreo(
+                id_servidor=servidor.id_servidor,
+                id_estado_monitoreo=EstadoGeneral.FALLO,
+                fecha_fin=datetime.now(timezone.utc),
+            )
             db.add(nuevo_monitoreo)
             db.commit()
             db.refresh(nuevo_monitoreo)
@@ -118,8 +123,8 @@ def monitor_db_task(instancia_id: int, credencial_id: int):
                 descripcion=f"Instancia {instancia.nombre_instancia} NO RESPONDE (Fallo en monitoreo modular: {error_msg})",
                 id_servidor=servidor.id_servidor,
                 id_monitoreo=nuevo_monitoreo.id_monitoreo,
-                id_nivel_alerta=4, # Fatal
-                id_estado_alerta=6  # Activo
+                id_nivel_alerta=NivelAlerta.FATAL,
+                id_estado_alerta=EstadoGeneral.ABIERTA,
             ))
             db.commit()
             
@@ -162,7 +167,11 @@ def monitor_db_task(instancia_id: int, credencial_id: int):
         )
         
         # 4. Registrar sesión de monitoreo exitosa
-        nuevo_monitoreo = Monitoreo(id_servidor=servidor.id_servidor, id_estado_monitoreo=4, fecha_fin=datetime.now())
+        nuevo_monitoreo = Monitoreo(
+            id_servidor=servidor.id_servidor,
+            id_estado_monitoreo=EstadoGeneral.EXITO,
+            fecha_fin=datetime.now(timezone.utc),
+        )
         db.add(nuevo_monitoreo)
         db.commit()
         db.refresh(nuevo_monitoreo)

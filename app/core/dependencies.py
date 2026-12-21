@@ -4,14 +4,15 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from app.core.config_core import settings
+from app.core.enums import RolUsuario
 from app.core.exceptions import AuthenticationException, AuthorizationException
 from app.db.postgres.postgres_connection import get_db
 from app.models.user_models import User
 from app.schemas import TokenData
 from app.services import user_crud
 
-ADMIN_ROLE_ID = 1
-DEFAULT_USER_ROLE_ID = 2
+ADMIN_ROLE_ID = RolUsuario.ADMIN
+DEFAULT_USER_ROLE_ID = RolUsuario.OPERADOR
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/sgir/v1/crud/users/login")
 

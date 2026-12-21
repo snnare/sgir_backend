@@ -90,6 +90,13 @@ class Settings(BaseSettings):
     LOCAL_BACKUPS_DIR: str = "/tmp/storage/backups"
     DEBUG: bool = False
 
+    # Scheduler
+    SCHEDULER_MAX_WORKERS: int = 32
+    SCHEDULER_INTERVAL_CRITICAL_SEC: int = 60
+    SCHEDULER_INTERVAL_HIGH_SEC: int = 120
+    SCHEDULER_INTERVAL_MEDIUM_SEC: int = 300
+    SCHEDULER_INTERVAL_LOW_SEC: int = 600
+
     model_config = SettingsConfigDict(
         env_file=".env",
         secrets_dir="/run/secrets",

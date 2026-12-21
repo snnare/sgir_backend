@@ -24,8 +24,9 @@ def test_ssh_connectivity(id_servidor: int, id_credencial: int, db: Session = De
     
     ssh_client = None
     try:
-        # El orquestador ya maneja la lógica de legacy y reintentos internamente
-        ssh_client = get_ssh_connection(servidor, credencial)
+        # El orquestador ya maneja la lógica de legacy y reintentos internamente.
+        # use_pool=False evita cerrar una conexión compartida del pool global en finally.
+        ssh_client = get_ssh_connection(servidor, credencial, use_pool=False)
         
         # Ejecutar un comando de prueba rápido
         stdin, stdout, stderr = ssh_client.exec_command("whoami && uptime")

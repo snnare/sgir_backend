@@ -320,8 +320,9 @@ def get_assets_sre_pdf_offline(db: Session = Depends(get_pg_db)):
             "status_sre": status_sre
         })
         
-    # 2. Consultar alertas activas en la BD (estado = 1)
-    total_alerts = db.query(Alerta).filter(Alerta.id_estado_alerta == 1).count()
+    # 2. Consultar alertas abiertas en la BD (EstadoGeneral.ABIERTA = 6)
+    from app.core.enums import EstadoGeneral
+    total_alerts = db.query(Alerta).filter(Alerta.id_estado_alerta == EstadoGeneral.ABIERTA).count()
     
     # 3. Consultar bases de datos activas
     bd_resultados = db.query(

@@ -79,16 +79,8 @@ def test_backup_retention_policy_marks_only_expired_records(db_session, seed_cat
     db_session.add_all([old_backup, fresh_backup])
     db_session.commit()
 
-    # Note: SQLite returns naive datetimes; normalize if needed or test with UTC-aware values
-    # We patch datetime in retention_manager only if SQLite strips tzinfo; check directly first:
-    old_backup.fecha_inicio = (now_utc - timedelta(days=10)).replace(tzinfo=None)
-    fresh_backup.fecha_inicio = (now_utc - timedelta(days=2)).replace(tzinfo=None)
-    db_session.commit()
-
-    # Verify behavior when comparing against naive SQLite timestamps by aligning `ahora`
-    with patch("app.services.backups.retention_manager.datetime") as mock_dt:
-        mock_dt.now.return_value = now_utc.replace(tzinfo=None)
-        expired_count = run_backup_retention_policy(db_session)
+    # SQLite returns naive datetimes; retention_manager normalizes them to UTC safely
+    expired_count = run_backup_retention_policy(db_session)
 
     assert expired_count == 1
     expirado_status = db_session.query(UserStatus).filter_by(nombre_estado="Expirado").first()
