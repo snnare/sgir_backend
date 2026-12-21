@@ -214,7 +214,10 @@ def get_server_health_status(db: Session, servidor_id: int):
 
     # 3. Calcular frescura
     ahora = datetime.now(timezone.utc)
-    diferencia = ahora - last_session.fecha_inicio
+    fecha_inicio = last_session.fecha_inicio
+    if fecha_inicio.tzinfo is None:
+        fecha_inicio = fecha_inicio.replace(tzinfo=timezone.utc)
+    diferencia = ahora - fecha_inicio
     is_stale = diferencia > timedelta(minutes=5)
 
     # 4. Determinar Status basado en alertas (si hubo métricas >= 90)
@@ -350,32 +353,8 @@ def run_integrated_file_discovery(db: Session, instancia_id: int, credencial_id:
                     matched_paths.add(f["path"])
                     file_path = f["path"]
                     size_bytes = f["size"]
-                    file_name = file_path.split('/')[-1]
                     tamano_mb = round(size_bytes / (1024 * 1024), 2)
-                    
-                    # Comentado para evitar el registro de metadatos del respaldo en DB por requerimiento
-                    # reg_id_politica = id_politica
-                    # if not reg_id_politica:
-                    #     reg_id_politica = get_default_policy_id(db)
-                    # 
-                    # hash_val = discovery_provider.calculate_file_hash(client, file_path, servidor.es_legacy)
-                    # nuevo_respaldo = Respaldo(
-                    #     id_base_datos=bd.id_base_datos,
-                    #     id_politica=reg_id_politica,
-                    #     id_credencial=credencial_id,
-                    #     id_estado_ejecucion=4,
-                    #     nombre_archivo=file_name,
-                    #     tamano_mb=Decimal(str(tamano_mb)),
-                    #     hash_integridad=hash_val,
-                    #     path_fisico_origen=file_path,
-                    #     ubicacion_actual="Origen",
-                    #     ip_almacenado_actual=servidor.direccion_ip,
-                    #     path_fisico_actual=file_path,
-                    #     fecha_fin=datetime.now()
-                    # )
-                    # db.add(nuevo_respaldo)
-                    # respaldos_creados += 1
-                    
+
                     detalles_response.append({
                         "base_datos_id": bd.id_base_datos,
                         "nombre_base": bd.nombre_base,
@@ -481,36 +460,6 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
                     matched_names.add(f["name"])
                     file_path = f.get("path") or f"{ruta.path}/{f['name']}"
                     size_mb = round(f["size"] / (1024 * 1024), 2)
-                    
-                    # Comentado para evitar el registro de metadatos del respaldo en DB por requerimiento
-                    # reg_id_politica = id_politica
-                    # if not reg_id_politica:
-                    #     reg_id_politica = get_default_policy_id(db)
-                    #     
-                    # # Evitar duplicados
-                    # existe = db.query(Respaldo).filter(
-                    #     Respaldo.id_base_datos == bd.id_base_datos,
-                    #     Respaldo.nombre_archivo == f["name"],
-                    #     Respaldo.path_fisico_actual == file_path
-                    # ).first()
-                    # if not existe:
-                    #     hash_val = discovery_provider.calculate_file_hash(client, file_path, servidor.es_legacy)
-                    #     nuevo_respaldo = Respaldo(
-                    #         id_base_datos=bd.id_base_datos,
-                    #         id_politica=reg_id_politica,
-                    #         id_credencial=credencial_id,
-                    #         id_estado_ejecucion=4, # 4: Ejecutado/Exitoso
-                    #         nombre_archivo=f["name"],
-                    #         tamano_mb=Decimal(str(size_mb)),
-                    #         hash_integridad=hash_val,
-                    #         path_fisico_origen=file_path,
-                    #         ubicacion_actual="Origen",
-                    #         ip_almacenado_actual=servidor.direccion_ip,
-                    #         path_fisico_actual=file_path,
-                    #         fecha_fin=datetime.now()
-                    #     )
-                    #     db.add(nuevo_respaldo)
-                    #     respaldos_creados += 1
 
                     results.append({
                         "base_datos_id": bd.id_base_datos,
@@ -829,37 +778,6 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
                 for f in matching_files:
                     file_path = f["path"]
                     size_mb = round(f["size"] / (1024 * 1024), 2)
-                    file_name = file_path.split('/')[-1]
-                    
-                    # Comentado para evitar el registro de metadatos del respaldo en DB por requerimiento
-                    # reg_id_politica = id_politica
-                    # if not reg_id_politica:
-                    #     reg_id_politica = get_default_policy_id(db)
-                    #     
-                    # # Evitar duplicados
-                    # existe = db.query(Respaldo).filter(
-                    #     Respaldo.id_base_datos == bd.id_base_datos,
-                    #     Respaldo.nombre_archivo == file_name,
-                    #     Respaldo.path_fisico_actual == file_path
-                    # ).first()
-                    # if not existe:
-                    #     hash_val = discovery_provider.calculate_file_hash(client, file_path, servidor.es_legacy)
-                    #     nuevo_respaldo = Respaldo(
-                    #         id_base_datos=bd.id_base_datos,
-                    #         id_politica=reg_id_politica,
-                    #         id_credencial=credencial_id,
-                    #         id_estado_ejecucion=4, # 4: Ejecutado/Exitoso
-                    #         nombre_archivo=file_name,
-                    #         tamano_mb=Decimal(str(size_mb)),
-                    #         hash_integridad=hash_val,
-                    #         path_fisico_origen=file_path,
-                    #         ubicacion_actual="Origen",
-                    #         ip_almacenado_actual=servidor.direccion_ip,
-                    #         path_fisico_actual=file_path,
-                    #         fecha_fin=datetime.now()
-                    #     )
-                    #     db.add(nuevo_respaldo)
-                    #     respaldos_creados += 1
 
                     results.append({
                         "base_datos_id": bd.id_base_datos,

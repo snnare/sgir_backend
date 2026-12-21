@@ -1,6 +1,15 @@
 modelo-fisico.sql
 .env
 
+# Python / Testing / Tooling
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
 # Carpetas de plantillas y datos de ejemplo
 plantilla/
 plantillas/
