@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "sgir_db"
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
+    POSTGRES_POOL_SIZE: int = 20
+    POSTGRES_MAX_OVERFLOW: int = 30
+    POSTGRES_POOL_RECYCLE: int = 1800
+    POSTGRES_POOL_TIMEOUT: int = 30
 
     @property
     def POSTGRES_DATABASE_URL(self) -> str:
