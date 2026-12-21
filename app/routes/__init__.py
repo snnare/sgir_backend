@@ -2,11 +2,12 @@ from .core_crud import router as core_crud_router
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from app.core.dependencies import get_current_user
 from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.infrastructure_models import BaseDeDatos, InstanciaDBMS, DBMS, Servidor
 import io
 
-router = APIRouter(tags=["Reports"])
+router = APIRouter(tags=["Reports"], dependencies=[Depends(get_current_user)])
 
 @router.get("/assets/pdf")
 def get_assets_pdf(db: Session = Depends(get_pg_db)):

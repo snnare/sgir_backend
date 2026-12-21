@@ -98,3 +98,38 @@ def test_protected_endpoint_rejects_missing_or_expired_token(client, admin_user)
         headers={"Authorization": "Bearer not-a-valid-jwt"},
     )
     assert res_invalid.status_code == 401
+
+
+def test_public_registration_cannot_escalate_to_admin(client):
+    payload = {
+        "nombres": "Attacker",
+        "apellidos": "Test",
+        "email": "attacker@sgir.example.com",
+        "password": "StrongPassword123!",
+        "id_rol": 1,  # Attempt to self-assign Admin
+        "id_estado_usuario": 1,
+    }
+    res = client.post("/sgir/v1/crud/users/", json=payload)
+    assert res.status_code == 201
+    assert res.json()["id_rol"] == 2  # Forced to non-privileged Operador role
+
+
+def test_user_rbac_self_vs_admin(client, admin_user, regular_user, admin_headers, user_headers):
+    # Regular user cannot list all users or access/delete admin account
+    assert client.get("/sgir/v1/crud/users/", headers=user_headers).status_code == 403
+    assert client.get(f"/sgir/v1/crud/users/{admin_user.id_usuario}", headers=user_headers).status_code == 403
+    assert client.delete(f"/sgir/v1/crud/users/{admin_user.id_usuario}", headers=user_headers).status_code == 403
+
+    # Regular user CAN read their own account
+    own = client.get(f"/sgir/v1/crud/users/{regular_user.id_usuario}", headers=user_headers)
+    assert own.status_code == 200
+    assert own.json()["email"] == regular_user.email
+
+    # Admin CAN list users and delete regular_user
+    listing = client.get("/sgir/v1/crud/users/", headers=admin_headers)
+    assert listing.status_code == 200
+    assert len(listing.json()) >= 2
+
+    deleted = client.delete(f"/sgir/v1/crud/users/{regular_user.id_usuario}", headers=admin_headers)
+    assert deleted.status_code == 204
+

@@ -24,7 +24,7 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     password: str
-    id_rol: int = 1
+    id_rol: int = 2
     id_estado_usuario: int = 1
 
 

@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import text
+from app.core.dependencies import get_current_user
 from app.db.postgres.postgres_connection import get_db as get_pg_db
+from app.models.user_models import User
 from pydantic import BaseModel
 from icmplib import ping
 
@@ -19,7 +21,7 @@ def health_postgres(db: Session = Depends(get_pg_db)):
         raise HTTPException(status_code=500, detail=f"PostgreSQL failed: {str(e)}")
 
 @router.post("/ping")
-def ping_host(request: PingRequest):
+def ping_host(request: PingRequest, current_user: User = Depends(get_current_user)):
     """Realiza un ping a una IP usando icmplib y devuelve true si es alcanzable, false si no."""
     try:
         # privileged=False permite ejecutar ping sin ser root usando sockets UDP (Linux)

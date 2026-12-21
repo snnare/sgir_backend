@@ -100,10 +100,15 @@ def test_backup_retention_policy_marks_only_expired_records(db_session, seed_cat
     assert fresh_backup.id_estado_ejecucion == 4
 
 
-def test_assets_csv_offline_report(client, db_session):
+def test_assets_reports_require_authentication(client):
+    assert client.get("/sgir/v1/assets/csv").status_code == 401
+    assert client.get("/sgir/v1/assets/pdf-offline").status_code == 401
+
+
+def test_assets_csv_offline_report(client, db_session, admin_headers):
     _create_sample_database(db_session)
 
-    res = client.get("/sgir/v1/assets/csv")
+    res = client.get("/sgir/v1/assets/csv", headers=admin_headers)
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/csv")
     csv_text = res.content.decode("utf-8-sig")
@@ -111,12 +116,12 @@ def test_assets_csv_offline_report(client, db_session):
     assert "10.10.0.5,MySQL 8,finanzas_db,256.50" in csv_text
 
 
-def test_assets_pdf_offline_report_with_mocked_weasyprint(client, db_session):
+def test_assets_pdf_offline_report_with_mocked_weasyprint(client, db_session, admin_headers):
     _create_sample_database(db_session)
 
     fake_pdf = b"%PDF-1.4\n%mocked-sgir-report\n%%EOF"
     with patch("app.services.reports.pdf_service.generate_db_inventory_pdf", return_value=fake_pdf) as mock_gen:
-        res = client.get("/sgir/v1/assets/pdf-offline")
+        res = client.get("/sgir/v1/assets/pdf-offline", headers=admin_headers)
 
     assert res.status_code == 200
     assert res.headers["content-type"] == "application/pdf"

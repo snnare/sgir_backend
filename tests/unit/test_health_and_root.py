@@ -34,22 +34,27 @@ def test_health_postgres_ok(client):
     assert data["result"] == 2
 
 
-def test_health_ping_reachable_and_unreachable(client):
+def test_health_ping_requires_auth(client):
+    res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.1"})
+    assert res.status_code == 401
+
+
+def test_health_ping_reachable_and_unreachable(client, admin_headers):
     alive_host = MagicMock(is_alive=True)
     with patch("app.routes.healths.health_routes.ping", return_value=alive_host):
-        res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.1"})
+        res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.1"}, headers=admin_headers)
         assert res.status_code == 200
         assert res.json() is True
 
     dead_host = MagicMock(is_alive=False)
     with patch("app.routes.healths.health_routes.ping", return_value=dead_host):
-        res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.99"})
+        res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.99"}, headers=admin_headers)
         assert res.status_code == 200
         assert res.json() is False
 
 
-def test_health_ping_exception_returns_false(client):
+def test_health_ping_exception_returns_false(client, admin_headers):
     with patch("app.routes.healths.health_routes.ping", side_effect=PermissionError("no socket")):
-        res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.1"})
+        res = client.post("/sgir/v1/m1/health/ping", json={"ip": "10.0.0.1"}, headers=admin_headers)
         assert res.status_code == 200
         assert res.json() is False

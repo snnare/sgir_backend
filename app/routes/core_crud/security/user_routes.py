@@ -8,7 +8,12 @@ from app.schemas import UserCreate, UserResponse, UserLogin, Token, UserUpdate, 
 from app.services import user_crud, audit_crud
 from app.core.security.hashing import verify_password
 from app.core.security.tokens import create_access_token
-from app.core.dependencies import get_current_user
+from app.core.dependencies import (
+    DEFAULT_USER_ROLE_ID,
+    ensure_self_or_admin,
+    get_current_user,
+    require_admin,
+)
 from app.models.user_models import User
 from app.core.config_core import settings
 
@@ -72,14 +77,16 @@ def read_user_me(current_user: User = Depends(get_current_user)):
 
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register_user(user: UserCreate, db: Session = Depends(get_pg_db)):
-    """Registra un nuevo usuario (Público)."""
+    """Registra un nuevo usuario (Público). Siempre asigna rol de Operador por seguridad."""
     db_user = user_crud.get_user_by_email(db, email=user.email)
     if db_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email ya registrado"
         )
-    new_user = user_crud.create_user(db=db, user=user)
+    # Prevenir escalación de privilegios ignorando cualquier id_rol enviado en registro público
+    safe_user = user.model_copy(update={"id_rol": DEFAULT_USER_ROLE_ID, "id_estado_usuario": 1})
+    new_user = user_crud.create_user(db=db, user=safe_user)
     
     # Auditoría: Registro (ID de usuario es el mismo recién creado por ser público)
     audit_crud.log_event(
@@ -94,14 +101,15 @@ def register_user(user: UserCreate, db: Session = Depends(get_pg_db)):
     return new_user
 
 @router.get("/", response_model=List[UserResponse])
-def read_users(skip: int = 0, limit: int = 100, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Obtiene la lista de todos los usuarios."""
+def read_users(skip: int = 0, limit: int = 100, db: Session = Depends(get_pg_db), current_user: User = Depends(require_admin)):
+    """Obtiene la lista de todos los usuarios (Solo Admin)."""
     users = user_crud.get_users(db, skip=skip, limit=limit)
     return users
 
 @router.get("/{user_id}", response_model=UserResponse)
 def read_user(user_id: int, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Obtiene un usuario por su ID."""
+    """Obtiene un usuario por su ID (Solo el propio usuario o Admin)."""
+    ensure_self_or_admin(current_user, user_id)
     db_user = user_crud.get_user(db, user_id=user_id)
     if db_user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
@@ -110,16 +118,18 @@ def read_user(user_id: int, db: Session = Depends(get_pg_db), current_user: User
 
 @router.get("/email/{email}", response_model=UserResponse)
 def read_user_by_email(email: str, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Obtiene un usuario por su correo electrónico."""
+    """Obtiene un usuario por su correo electrónico (Solo el propio usuario o Admin)."""
     db_user = user_crud.get_user_by_email(db, email=email)
     if db_user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    ensure_self_or_admin(current_user, db_user.id_usuario)
     return db_user
 
 
 @router.put("/{user_id}", response_model=UserResponse)
 def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Actualiza la información de un usuario (Sin password ni rol)."""
+    """Actualiza la información de un usuario (Solo el propio usuario o Admin)."""
+    ensure_self_or_admin(current_user, user_id)
     db_user = user_crud.update_user(db, user_id=user_id, user_update=user_update)
     if db_user is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
@@ -138,7 +148,8 @@ def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get
 
 @router.put("/{user_id}/password")
 def update_password(user_id: int, password_update: UserPasswordUpdate, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Actualiza exclusivamente la contraseña del usuario validando la anterior."""
+    """Actualiza exclusivamente la contraseña del usuario validando la anterior (Solo el propio usuario o Admin)."""
+    ensure_self_or_admin(current_user, user_id)
     result = user_crud.update_user_password(db, user_id, password_update)
     if result is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
@@ -160,10 +171,12 @@ def update_password(user_id: int, password_update: UserPasswordUpdate, db: Sessi
 
 @router.put("/email/{email}", response_model=UserResponse)
 def update_user_by_email(email: str, user_update: UserUpdate, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Actualiza la información de un usuario por su correo electrónico."""
-    db_user = user_crud.update_user_by_email(db, email=email, user_update=user_update)
-    if db_user is None:
+    """Actualiza la información de un usuario por su correo electrónico (Solo el propio usuario o Admin)."""
+    target = user_crud.get_user_by_email(db, email=email)
+    if target is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    ensure_self_or_admin(current_user, target.id_usuario)
+    db_user = user_crud.update_user_by_email(db, email=email, user_update=user_update)
 
     # Auditoría: Modificación
     audit_crud.log_event(
@@ -179,8 +192,8 @@ def update_user_by_email(email: str, user_update: UserUpdate, db: Session = Depe
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user(user_id: int, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Elimina un usuario por su ID."""
+def delete_user(user_id: int, db: Session = Depends(get_pg_db), current_user: User = Depends(require_admin)):
+    """Elimina un usuario por su ID (Solo Admin)."""
     db_user = user_crud.get_user(db, user_id)
     if not db_user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
@@ -201,8 +214,8 @@ def delete_user(user_id: int, db: Session = Depends(get_pg_db), current_user: Us
 
 
 @router.delete("/email/{email}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user_by_email(email: str, db: Session = Depends(get_pg_db), current_user: User = Depends(get_current_user)):
-    """Elimina un usuario por su correo electrónico."""
+def delete_user_by_email(email: str, db: Session = Depends(get_pg_db), current_user: User = Depends(require_admin)):
+    """Elimina un usuario por su correo electrónico (Solo Admin)."""
     db_user = user_crud.get_user_by_email(db, email)
     if not db_user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
