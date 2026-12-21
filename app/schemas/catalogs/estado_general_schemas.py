@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 class StatusBase(BaseModel):
     nombre_estado: str
@@ -9,5 +9,4 @@ class StatusCreate(StatusBase):
 class StatusResponse(StatusBase):
     id_estado: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

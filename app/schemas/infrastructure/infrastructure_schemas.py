@@ -117,8 +117,7 @@ class CredencialEnriquecidaResponse(BaseModel):
     tipo: TipoAccesoResponse
     estado: Optional[BaseModel] = None # Usaremos un esquema genérico para el estado
     
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Para el estado, usaremos uno simple
 class EstadoSimpleResponse(BaseModel):

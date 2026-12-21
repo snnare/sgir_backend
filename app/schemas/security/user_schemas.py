@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr
 from datetime import datetime
 from typing import Optional
 
@@ -13,8 +13,7 @@ class RoleCreate(RoleBase):
 class RoleResponse(RoleBase):
     id_rol: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class UserBase(BaseModel):
     email: EmailStr
@@ -57,5 +56,4 @@ class UserResponse(UserBase):
     id_rol: int
     id_estado_usuario: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

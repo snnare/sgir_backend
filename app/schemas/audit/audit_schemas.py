@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional
 
@@ -12,16 +12,14 @@ class TipoEventoCreate(TipoEventoBase):
 class TipoEventoResponse(TipoEventoBase):
     id_tipo_evento: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class UserMinResponse(BaseModel):
     email: str
     nombres: str
     apellidos: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Schemas para Bitácora
 class BitacoraBase(BaseModel):
@@ -39,5 +37,4 @@ class BitacoraResponse(BitacoraBase):
     fecha_evento: datetime
     usuario: Optional[UserMinResponse] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

@@ -5,8 +5,10 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-import traceback
+import logging
 import time
+
+logger = logging.getLogger("sgir.api")
 
 from app.routes import core_crud_router, router as reports_router
 from app.routes.healths import health_router
@@ -36,24 +38,23 @@ async def log_requests(request: Request, call_next):
     path = request.url.path
     query = request.url.query
     query_str = f"?{query}" if query else ""
-    print(f"--> [REQ] {request.method} {path}{query_str}")
+    logger.info("--> [REQ] %s %s%s", request.method, path, query_str)
     
     try:
         response = await call_next(request)
         duration = (time.time() - start_time) * 1000
-        print(f"<-- [RES] {request.method} {path}{query_str} - Status: {response.status_code} ({duration:.2f}ms)")
+        logger.info("<-- [RES] %s %s%s - Status: %d (%.2fms)", request.method, path, query_str, response.status_code, duration)
         return response
     except Exception as exc:
         duration = (time.time() - start_time) * 1000
-        print(f"<!- [ERR] {request.method} {path}{query_str} - Error: {str(exc)} ({duration:.2f}ms)")
-        traceback.print_exc()
+        logger.exception("<!- [ERR] %s %s%s - Error: %s (%.2fms)", request.method, path, query_str, exc, duration)
         raise exc
 
 # --- GLOBAL EXCEPTION HANDLERS ---
 
 @app.exception_handler(SGIRBaseException)
 async def sgir_base_exception_handler(request: Request, exc: SGIRBaseException):
-    print(f"[EXC] SGIRBaseException caught during {request.method} {request.url.path}: {exc.message} (status: {exc.status_code})")
+    logger.warning("[EXC] SGIRBaseException during %s %s: %s (status: %d)", request.method, request.url.path, exc.message, exc.status_code)
     timestamp = datetime.now(timezone.utc).isoformat()
     content = {
         "success": False,
@@ -74,7 +75,7 @@ async def sgir_base_exception_handler(request: Request, exc: SGIRBaseException):
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
-    print(f"[EXC] StarletteHTTPException caught during {request.method} {request.url.path}: {exc.detail} (status: {exc.status_code})")
+    logger.warning("[EXC] StarletteHTTPException during %s %s: %s (status: %d)", request.method, request.url.path, exc.detail, exc.status_code)
     timestamp = datetime.now(timezone.utc).isoformat()
     
     # Mapeo de códigos HTTP a error_code de negocio
@@ -120,7 +121,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    print(f"[EXC] RequestValidationError caught during {request.method} {request.url.path}: {str(exc.errors())}")
+    logger.warning("[EXC] RequestValidationError during %s %s: %s", request.method, request.url.path, exc.errors())
     timestamp = datetime.now(timezone.utc).isoformat()
     
     # Formatear los detalles de validación de manera amigable
@@ -157,14 +158,13 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     }
     
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=content
     )
 
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
-    print(f"[EXC] General exception caught during {request.method} {request.url.path}: {str(exc)}")
-    traceback.print_exc()
+    logger.exception("[EXC] Unhandled exception during %s %s: %s", request.method, request.url.path, exc)
     timestamp = datetime.now(timezone.utc).isoformat()
     detail_msg = str(exc) if settings.DEBUG else "Error interno del servidor"
     

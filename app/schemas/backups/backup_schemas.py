@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime, time
 from typing import Optional, List
 from decimal import Decimal
@@ -13,8 +13,7 @@ class TipoRespaldoCreate(TipoRespaldoBase):
 
 class TipoRespaldoResponse(TipoRespaldoBase):
     id_tipo_respaldo: int
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TipoAlmacenamientoBase(BaseModel):
     nombre_tipo: str
@@ -24,8 +23,7 @@ class TipoAlmacenamientoCreate(TipoAlmacenamientoBase):
 
 class TipoAlmacenamientoResponse(TipoAlmacenamientoBase):
     id_tipo_almacenamiento: int
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Rutas de Respaldo ---
 
@@ -48,8 +46,7 @@ class RutaRespaldoUpdate(BaseModel):
 
 class RutaRespaldoResponse(RutaRespaldoBase):
     id_ruta: int
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Políticas de Respaldo ---
 
@@ -82,8 +79,7 @@ class PoliticaRespaldoUpdate(BaseModel):
 
 class PoliticaRespaldoResponse(PoliticaRespaldoBase):
     id_politica: int
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Schemas para Vista de Detalle Enriquecida ---
 
@@ -106,8 +102,7 @@ class PoliticaDetalleAssetsResponse(BaseModel):
     retencion_dias: int
     servidores_vinculados: List[ServidorGroupedAssets]
     
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class PoliticaResumenGlobalResponse(BaseModel):
     politica: str
@@ -116,8 +111,7 @@ class PoliticaResumenGlobalResponse(BaseModel):
     base_de_datos: str
     tamano_mb: float
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Asignaciones ---
 
@@ -153,8 +147,7 @@ class RespaldoCreate(RespaldoBase):
 
 class RespaldoResponse(RespaldoBase):
     id_respaldo: int
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- DTO para el Auditor ---
 
@@ -208,8 +201,7 @@ class BackupHistoryEnrichedResponse(BaseModel):
     fecha_fin: Optional[str] = None
     fecha_descubrimiento: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ReplicacionRespaldoRequest(BaseModel):
