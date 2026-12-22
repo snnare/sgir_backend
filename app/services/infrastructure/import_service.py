@@ -127,7 +127,6 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
                     db.add(nueva_part)
 
             # 3. MANEJO DE INSTANCIA (Si hay datos de DBMS e Instancia)
-            instancia_id = None
             if dbms_id and row.get("nombre_instancia"):
                 instancia = db.query(InstanciaDBMS).filter(
                     InstanciaDBMS.id_servidor == servidor_id,
@@ -144,10 +143,7 @@ def process_infrastructure_csv(db: Session, file_content: bytes, user_id: int) -
                     )
                     db.add(nueva_inst)
                     db.flush()
-                    instancia_id = nueva_inst.id_instancia
                     summary["instancias_procesadas"] += 1
-                else:
-                    instancia_id = instancia.id_instancia
 
             # 4. MANEJO DE CREDENCIAL
             if tipo_acceso_id and row.get("usuario") and row.get("password"):

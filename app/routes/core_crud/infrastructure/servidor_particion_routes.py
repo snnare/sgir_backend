@@ -41,7 +41,7 @@ def register_particion_upsert(
     current_user: User = Depends(get_current_user)
 ):
     """
-    Registra o actualiza una partición de servidor. 
+    Registra o actualiza una partición de servidor.
     Si el path ya existe, actualiza la etiqueta.
     """
     if not infrastructure_crud.get_servidor(db, particion.id_servidor):

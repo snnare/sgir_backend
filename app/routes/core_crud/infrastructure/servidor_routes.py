@@ -1,3 +1,4 @@
+import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -12,6 +13,7 @@ from app.schemas import ServidorCreate, ServidorResponse, ServidorUpdate
 from app.services import audit_crud, infrastructure_crud
 from app.services.infrastructure.import_service import process_infrastructure_csv
 
+logger = logging.getLogger("servidor_routes")
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 @router.post("/import-bulk")
@@ -88,7 +90,7 @@ def ping_server(ip_server: str):
         host = ping(ip_server, count=1, interval=1, timeout=2, privileged=False)
         return host.is_alive
     except Exception as e:
-        print(f"Error ejecutando ping a {ip_server}: {str(e)}")
+        logger.warning("Error ejecutando ping a %s: %s", ip_server, e)
         return False
 
 @router.put("/{servidor_id}", response_model=ServidorResponse)

@@ -226,8 +226,10 @@ def get_server_health_status(db: Session, servidor_id: int):
     has_incident = db.query(Metrica).filter(Metrica.id_monitoreo == last_session.id_monitoreo).first()
 
     status = "healthy"
-    if is_stale: status = "stale"
-    elif has_incident: status = "critical"
+    if is_stale:
+        status = "stale"
+    elif has_incident:
+        status = "critical"
 
     # Decodificar cache compacto si existe para la respuesta individual
     decoded_metrics = {
@@ -300,7 +302,8 @@ def run_integrated_file_discovery(db: Session, instancia_id: int, credencial_id:
     instancia = db.query(InstanciaDBMS).filter(InstanciaDBMS.id_instancia == instancia_id).first()
     ruta = db.query(RutaRespaldo).filter(RutaRespaldo.id_ruta == ruta_id).first()
     credencial = db.query(CredencialAcceso).filter(CredencialAcceso.id_credencial == credencial_id).first()
-    if not instancia or not ruta or not credencial: return {"error": "Instancia, Ruta o Credencial no encontrados"}
+    if not instancia or not ruta or not credencial:
+        return {"error": "Instancia, Ruta o Credencial no encontrados"}
     servidor = instancia.servidor
 
     # Validación de pertenencia de ruta
@@ -343,12 +346,10 @@ def run_integrated_file_discovery(db: Session, instancia_id: int, credencial_id:
 
             asignacion = db.query(AsignacionPoliticaBD).filter(AsignacionPoliticaBD.id_base_datos == bd.id_base_datos).first()
             politica_nombre = "Sin política"
-            id_politica = None
             if asignacion:
                 politica = db.query(PoliticaRespaldo).filter(PoliticaRespaldo.id_politica == asignacion.id_politica).first()
                 if politica:
                     politica_nombre = politica.nombre_politica
-                    id_politica = politica.id_politica
 
             if matching_files:
                 for f in matching_files:
@@ -442,7 +443,6 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
 
         results = []
         matched_names = set()
-        respaldos_creados = 0
         for bd in databases:
             # Buscar archivos de respaldo coincidentes
             matching_files = [f for f in found_files if bd.nombre_base.lower() in f["name"].lower()]
@@ -450,12 +450,10 @@ def run_server_integrated_file_discovery(db: Session, servidor_id: int, credenci
             # Obtener política
             asignacion = db.query(AsignacionPoliticaBD).filter(AsignacionPoliticaBD.id_base_datos == bd.id_base_datos).first()
             politica_nombre = "Sin política"
-            id_politica = None
             if asignacion:
                 politica = db.query(PoliticaRespaldo).filter(PoliticaRespaldo.id_politica == asignacion.id_politica).first()
                 if politica:
                     politica_nombre = politica.nombre_politica
-                    id_politica = politica.id_politica
 
             if matching_files:
                 for f in matching_files:
@@ -569,9 +567,12 @@ def run_cron_discovery(db: Session, servidor_id: int, credencial_id: int):
             freq_sugerida = 24 # Default diario
 
             # Lógica simple de sugerencia de frecuencia
-            if sched == "@hourly": freq_sugerida = 1
-            elif sched == "@daily": freq_sugerida = 24
-            elif sched == "@weekly": freq_sugerida = 168
+            if sched == "@hourly":
+                freq_sugerida = 1
+            elif sched == "@daily":
+                freq_sugerida = 24
+            elif sched == "@weekly":
+                freq_sugerida = 168
             elif "*/" in sched: # Ej: */2 * * * * (cada 2 min) o 0 */4 * * * (cada 4 horas)
                 parts = sched.split()
                 if "*/" in parts[1]: # Horas
@@ -766,7 +767,6 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
         databases = db.query(BaseDeDatos).filter(BaseDeDatos.id_instancia.in_(instance_ids)).all() if instance_ids else []
 
         results = []
-        respaldos_creados = 0
         for bd in databases:
             # Buscar archivos de respaldo coincidentes
             matching_files = [f for f in dedup_files if bd.nombre_base.lower() in f["path"].lower()]
@@ -774,12 +774,10 @@ def run_custom_server_integrated_file_discovery(db: Session, servidor_id: int, c
             # Obtener política
             asignacion = db.query(AsignacionPoliticaBD).filter(AsignacionPoliticaBD.id_base_datos == bd.id_base_datos).first()
             politica_nombre = "Sin política"
-            id_politica = None
             if asignacion:
                 politica = db.query(PoliticaRespaldo).filter(PoliticaRespaldo.id_politica == asignacion.id_politica).first()
                 if politica:
                     politica_nombre = politica.nombre_politica
-                    id_politica = politica.id_politica
 
             if matching_files:
                 for f in matching_files:

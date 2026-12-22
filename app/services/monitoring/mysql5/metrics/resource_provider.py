@@ -12,16 +12,16 @@ def get_group_b_resources(db: Session, uptime: int) -> MySQLResourceMetrics:
     try:
         try:
             status_res = db.execute(text("""
-                SELECT VARIABLE_NAME, VARIABLE_VALUE 
-                FROM information_schema.global_status 
+                SELECT VARIABLE_NAME, VARIABLE_VALUE
+                FROM information_schema.global_status
                 WHERE LOWER(VARIABLE_NAME) IN (
                     'threads_running', 'questions', 'slow_queries', 'table_locks_waited'
                 )
             """)).fetchall()
         except Exception:
             status_res = db.execute(text("""
-                SELECT VARIABLE_NAME, VARIABLE_VALUE 
-                FROM performance_schema.global_status 
+                SELECT VARIABLE_NAME, VARIABLE_VALUE
+                FROM performance_schema.global_status
                 WHERE LOWER(VARIABLE_NAME) IN (
                     'threads_running', 'questions', 'slow_queries', 'table_locks_waited'
                 )

@@ -109,7 +109,9 @@ def run_unified_db_monitoring(db: Session, instancia_id: int, credencial_id: int
             tipo = db.query(TipoMetrica).filter(TipoMetrica.nombre_tipo == "DB_Capacity").first()
             if not tipo:
                 tipo = TipoMetrica(nombre_tipo="DB_Capacity", unidad_medida="%")
-                db.add(tipo); db.commit(); db.refresh(tipo)
+                db.add(tipo)
+                db.commit()
+                db.refresh(tipo)
 
             db.add(Metrica(valor=raw_metrics["capacity_pct"], id_monitoreo=nuevo_monitoreo.id_monitoreo, id_tipo_metrica=tipo.id_tipo_metrica))
 
@@ -151,7 +153,8 @@ def get_db_health_status(db: Session, instancia_id: int):
         InstanciaDBMS.id_instancia == instancia_id, Monitoreo.id_estado_monitoreo == 4
     ).order_by(Monitoreo.id_monitoreo.desc()).first()
 
-    if not last_session: return {"status": "unknown", "message": "Sin datos"}
+    if not last_session:
+        return {"status": "unknown", "message": "Sin datos"}
 
     # Determinación de color/status y métricas
     status = "healthy"

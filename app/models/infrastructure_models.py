@@ -1,4 +1,5 @@
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -74,9 +75,6 @@ class CredencialAcceso(Base):
     servidor = relationship("Servidor", back_populates="credenciales")
     tipo = relationship("TipoAcceso")
     estado = relationship("app.models.user_models.UserStatus")
-
-from sqlalchemy.dialects.postgresql import JSONB
-
 
 class InstanciaDBMS(Base):
     __tablename__ = "instancia_dbms"

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from icmplib import ping
 from pydantic import BaseModel
@@ -8,6 +10,7 @@ from app.core.dependencies import get_current_user
 from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.user_models import User
 
+logger = logging.getLogger("health_routes")
 router = APIRouter(prefix="/health", tags=["Health Checks"])
 
 class PingRequest(BaseModel):
@@ -29,7 +32,6 @@ def ping_host(request: PingRequest, current_user: User = Depends(get_current_use
         host = ping(request.ip, count=1, interval=1, timeout=2, privileged=False)
         return host.is_alive
     except Exception as e:
-        # Si falla por falta de permisos de socket, devolvemos false o registramos el error
-        print(f"Error ejecutando ping: {str(e)}")
+        logger.warning("Error ejecutando ping: %s", e)
         return False
 

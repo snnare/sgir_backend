@@ -11,7 +11,7 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 @router.get("/{id_instancia}/{id_credencial}", response_model=OracleMonitoringResponse)
 def get_oracle_modular_metrics(id_instancia: int, id_credencial: int, db: Session = Depends(get_pg_db)):
     """
-    Obtiene métricas de Oracle segmentadas por módulos (A, B, C) 
+    Obtiene métricas de Oracle segmentadas por módulos (A, B, C)
     según el nivel de criticidad del servidor registrado.
     """
     result = run_oracle_modular_monitoring(db, id_instancia, id_credencial)

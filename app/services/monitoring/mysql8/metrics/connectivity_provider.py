@@ -24,16 +24,16 @@ def get_group_a_connectivity(db: Session) -> MySQLConnectivityMetrics:
     try:
         # Consultar global status
         status_res = db.execute(text("""
-            SELECT VARIABLE_NAME, VARIABLE_VALUE 
-            FROM performance_schema.global_status 
+            SELECT VARIABLE_NAME, VARIABLE_VALUE
+            FROM performance_schema.global_status
             WHERE LOWER(VARIABLE_NAME) IN ('uptime', 'threads_connected')
         """)).fetchall()
         stats = {row[0].lower(): row[1] for row in status_res}
 
         # Consultar global variables
         var_res = db.execute(text("""
-            SELECT VARIABLE_VALUE 
-            FROM performance_schema.global_variables 
+            SELECT VARIABLE_VALUE
+            FROM performance_schema.global_variables
             WHERE LOWER(VARIABLE_NAME) = 'max_connections'
         """)).fetchone()
         max_conn = int(var_res[0]) if var_res and var_res[0] else 151

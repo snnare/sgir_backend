@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -7,6 +8,8 @@ from app.models.infrastructure_models import InstanciaDBMS
 from app.services.monitoring.oracle.metrics.connectivity_provider import get_group_a_connectivity
 from app.services.monitoring.oracle.metrics.performance_provider import get_group_c_performance
 from app.services.monitoring.oracle.metrics.resource_provider import get_group_b_resources
+
+logger = logging.getLogger("oracle_monitoring_service")
 
 
 def run_oracle_modular_monitoring(db: Session, id_instancia: int, id_credencial: int) -> dict:
@@ -64,7 +67,7 @@ def run_oracle_modular_monitoring(db: Session, id_instancia: int, id_credencial:
 
     except Exception as e:
         error_str = str(e)
-        print(f"[ORACLE FALLBACK] Conexión TCP estándar falló: {error_str}. Intentando fallback vía SSH...")
+        logger.warning("[ORACLE FALLBACK] Conexión TCP estándar falló: %s. Intentando fallback vía SSH...", error_str)
 
         try:
             from app.core.security.encryption import decrypt_password

@@ -145,7 +145,7 @@ def delete_particion(db: Session, id_particion: int) -> bool:
 
 def register_partition_upsert(db: Session, particion: ServidorParticionCreate) -> ServidorParticion:
     """
-    Registra una partición (Upsert): Si el path ya existe para ese servidor, 
+    Registra una partición (Upsert): Si el path ya existe para ese servidor,
     actualiza la etiqueta; de lo contrario, crea un nuevo registro.
     """
     db_exists = db.query(ServidorParticion).filter(

@@ -32,8 +32,8 @@ def get_mysql5_metrics(db: Session) -> MySQL5Metrics:
     # 2. Obtener Global Status
     status_result = db.execute(text("""
         SHOW GLOBAL STATUS WHERE Variable_name IN (
-            'Uptime', 'Threads_connected', 'Threads_running', 
-            'Questions', 'Slow_queries', 'Table_locks_waited', 
+            'Uptime', 'Threads_connected', 'Threads_running',
+            'Questions', 'Slow_queries', 'Table_locks_waited',
             'Innodb_row_lock_waits'
         )
     """)).fetchall()
@@ -72,7 +72,7 @@ def list_databases_discovery(db: Session) -> list[dict]:
     Excluye esquemas de sistema.
     """
     query = text("""
-        SELECT 
+        SELECT
             table_schema as name,
             SUM(data_length + index_length) / 1024 / 1024 as size_mb
         FROM information_schema.tables

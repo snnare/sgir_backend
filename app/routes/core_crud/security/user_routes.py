@@ -210,7 +210,7 @@ def delete_user(user_id: int, db: Session = Depends(get_pg_db), current_user: Us
     if not db_user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    success = user_crud.delete_user(db, user_id=user_id)
+    user_crud.delete_user(db, user_id=user_id)
 
     # Auditoría: Eliminación
     audit_crud.log_event(
@@ -232,7 +232,7 @@ def delete_user_by_email(email: str, db: Session = Depends(get_pg_db), current_u
     if not db_user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    success = user_crud.delete_user_by_email(db, email=email)
+    user_crud.delete_user_by_email(db, email=email)
 
     # Auditoría: Eliminación
     audit_crud.log_event(

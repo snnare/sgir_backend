@@ -30,7 +30,7 @@ def monitor_mongodb(servidor_id: int, credencial_id: int, db: Session = Depends(
 @router.get("/modular/{id_instancia}/{id_credencial}", response_model=MongoModularMonitoringResponse)
 def get_mongodb_modular_metrics(id_instancia: int, id_credencial: int, db: Session = Depends(get_pg_db)):
     """
-    Obtiene métricas de MongoDB segmentadas por módulos (A, B, C) 
+    Obtiene métricas de MongoDB segmentadas por módulos (A, B, C)
     según el nivel de criticidad del servidor registrado.
     """
     result = run_mongodb_modular_monitoring(db, id_instancia, id_credencial)

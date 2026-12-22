@@ -3,13 +3,11 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, Request, status
+from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-
-logger = logging.getLogger("sgir.api")
 
 from app.core.config_core import settings
 from app.core.exceptions import SGIRBaseException
@@ -18,6 +16,8 @@ from app.routes import core_crud_router
 from app.routes import router as reports_router
 from app.routes.healths import health_router
 from app.routes.monitoring import m1_router, m2_router, m3_router
+
+logger = logging.getLogger("sgir.api")
 
 
 @asynccontextmanager
@@ -197,8 +197,6 @@ app.add_middleware(
 )
 
 # Seccion para incluir rutas
-from fastapi import APIRouter
-
 api_router = APIRouter(prefix="/sgir/v1")
 
 # Módulo 1: Monitoreo & Alertas (incluye salud e ICMP ping)

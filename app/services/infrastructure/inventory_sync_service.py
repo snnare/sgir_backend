@@ -1,9 +1,13 @@
+import logging
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.dynamic_db_core import get_dynamic_session
 from app.models.infrastructure_models import BaseDeDatos, CredencialAcceso, InstanciaDBMS
 from app.services.infrastructure import infrastructure_crud
+
+logger = logging.getLogger("inventory_sync_service")
 
 get_instancia = infrastructure_crud.get_instancia
 get_servidor = infrastructure_crud.get_servidor
@@ -14,7 +18,7 @@ def get_mysql_remote_databases(session):
     Retorna: nombre_db, tamanio_mb, fecha_creacion.
     """
     query = text("""
-        SELECT 
+        SELECT
             s.schema_name AS nombre_db,
             COALESCE(SUM(t.data_length + t.index_length) / 1024 / 1024, 0) AS tamanio_mb,
             MIN(t.create_time) AS fecha_creacion
@@ -40,17 +44,17 @@ def get_oracle_remote_databases(session):
     Filtra esquemas de sistema comunes.
     """
     query = text("""
-        SELECT 
+        SELECT
             username AS nombre_db,
             0 AS tamano_mb,
             created AS fecha_creacion
         FROM all_users
         WHERE username NOT IN (
-            'SYS', 'SYSTEM', 'DBSNMP', 'OUTLN', 'APPQOSSYS', 'CTXSYS', 'ANONYMOUS', 
-            'WMSYS', 'XDB', 'ORDDATA', 'ORDSYS', 'MDSYS', 'OLAPSYS', 'MDDATA', 
-            'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR', 'APEX_040200', 
-            'GSMADMIN_INTERNAL', 'LBACSYS', 'DVSYS', 'DVF', 'AUDSYS', 'GSMUSER', 
-            'GGSYS', 'APEX_PUBLIC_USER', 'FLOWS_FILES', 'APEX_030200', 'MGMT_VIEW', 
+            'SYS', 'SYSTEM', 'DBSNMP', 'OUTLN', 'APPQOSSYS', 'CTXSYS', 'ANONYMOUS',
+            'WMSYS', 'XDB', 'ORDDATA', 'ORDSYS', 'MDSYS', 'OLAPSYS', 'MDDATA',
+            'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR', 'APEX_040200',
+            'GSMADMIN_INTERNAL', 'LBACSYS', 'DVSYS', 'DVF', 'AUDSYS', 'GSMUSER',
+            'GGSYS', 'APEX_PUBLIC_USER', 'FLOWS_FILES', 'APEX_030200', 'MGMT_VIEW',
             'OWBSYS', 'OWBSYS_AUDIT', 'SI_INFORMTN_SCHEMA', 'ORDPLUGINS'
         )
         ORDER BY username
@@ -132,7 +136,7 @@ def sync_databases_inventory(db: Session, instancia_id: int, credencial_id: int)
 
     except Exception as e:
         if instancia.id_dbms == 4:
-            print(f"[Oracle Discovery Fallback] Conexión TCP falló ({str(e)}). Intentando fallback vía SSH/sqlplus...")
+            logger.warning("[Oracle Discovery Fallback] Conexión TCP falló (%s). Intentando fallback vía SSH/sqlplus...", e)
             try:
                 from datetime import datetime
 
@@ -161,11 +165,11 @@ sqlplus -S '{db_user}/{db_password}' << 'EOF'
 SET HEAD OFF FEEDBACK OFF ECHO OFF PAGESIZE 0 TRIMSPOOL ON;
 SELECT username || '|' || to_char(created, 'YYYY-MM-DD HH24:MI:SS') FROM all_users
 WHERE username NOT IN (
-    'SYS', 'SYSTEM', 'DBSNMP', 'OUTLN', 'APPQOSSYS', 'CTXSYS', 'ANONYMOUS', 
-    'WMSYS', 'XDB', 'ORDDATA', 'ORDSYS', 'MDSYS', 'OLAPSYS', 'MDDATA', 
-    'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR', 'APEX_040200', 
-    'GSMADMIN_INTERNAL', 'LBACSYS', 'DVSYS', 'DVF', 'AUDSYS', 'GSMUSER', 
-    'GGSYS', 'APEX_PUBLIC_USER', 'FLOWS_FILES', 'APEX_030200', 'MGMT_VIEW', 
+    'SYS', 'SYSTEM', 'DBSNMP', 'OUTLN', 'APPQOSSYS', 'CTXSYS', 'ANONYMOUS',
+    'WMSYS', 'XDB', 'ORDDATA', 'ORDSYS', 'MDSYS', 'OLAPSYS', 'MDDATA',
+    'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR', 'APEX_040200',
+    'GSMADMIN_INTERNAL', 'LBACSYS', 'DVSYS', 'DVF', 'AUDSYS', 'GSMUSER',
+    'GGSYS', 'APEX_PUBLIC_USER', 'FLOWS_FILES', 'APEX_030200', 'MGMT_VIEW',
     'OWBSYS', 'OWBSYS_AUDIT', 'SI_INFORMTN_SCHEMA', 'ORDPLUGINS'
 )
 ORDER BY username;
@@ -258,16 +262,16 @@ def run_bulk_inventory_sync(db: Session):
     from app.models.infrastructure_models import Servidor
 
     # Fase 1: Descubrimiento en caliente de instancias Oracle (SIDs)
-    servidores_activos = db.query(Servidor).filter(Servidor.monitoreo_db == True).all()
+    servidores_activos = db.query(Servidor).filter(Servidor.monitoreo_db.is_(True)).all()
     for svr in servidores_activos:
         try:
             discover_and_register_oracle_instances(db, svr.id_servidor)
         except Exception as e:
-            print(f"[Oracle Bulk Discovery] Error en servidor {svr.nombre_servidor}: {str(e)}")
+            logger.warning("[Oracle Bulk Discovery] Error en servidor %s: %s", svr.nombre_servidor, e)
 
     # Fase 2: Buscar todas las instancias de servidores que tengan monitoreo_db activo
     instancias = db.query(InstanciaDBMS).join(Servidor).filter(
-        Servidor.monitoreo_db == True,
+        Servidor.monitoreo_db.is_(True),
         InstanciaDBMS.id_estado_instancia == 1 # Activa
     ).all()
 
@@ -365,13 +369,13 @@ def discover_and_register_oracle_instances(db: Session, servidor_id: int):
     ).first()
 
     if not ssh_cred:
-        print(f"[Oracle Discovery] No se encontró credencial SSH activa para el servidor {servidor.nombre_servidor}")
+        logger.warning("[Oracle Discovery] No se encontró credencial SSH activa para el servidor %s", servidor.nombre_servidor)
         return []
 
     # 2. Buscar DBMS para Oracle Database
     oracle_dbms = db.query(DBMS).filter(DBMS.nombre_dbms.ilike("%oracle%")).first()
     if not oracle_dbms:
-        print("[Oracle Discovery] No se encontró el DBMS de tipo Oracle Database en el catálogo.")
+        logger.warning("[Oracle Discovery] No se encontró el DBMS de tipo Oracle Database en el catálogo.")
         return []
 
     client = None
@@ -414,8 +418,8 @@ def discover_and_register_oracle_instances(db: Session, servidor_id: int):
 
         if created_instances:
             db.commit()
-            print(f"[Oracle Discovery] Nuevas instancias Oracle registradas para {servidor.direccion_ip}: {created_instances}")
+            logger.info("[Oracle Discovery] Nuevas instancias Oracle registradas para %s: %s", servidor.direccion_ip, created_instances)
         return created_instances
     except Exception as e:
-        print(f"[Oracle Discovery] Error al escanear SIDs por SSH: {str(e)}")
+        logger.warning("[Oracle Discovery] Error al escanear SIDs por SSH: %s", e)
         return []

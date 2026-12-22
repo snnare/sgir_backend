@@ -37,9 +37,7 @@ jobs:
           uv sync --frozen
 
       - name: Run Ruff checks
-        run: |
-          uv run ruff check tests/conftest.py tests/unit alembic/env.py
-          uv run ruff check app/ --select F821,E722,F401
+        run: uv run ruff check app/ tests/conftest.py tests/unit alembic/env.py
 
       - name: Run isolated pytest suite with coverage
         run: uv run pytest --cov=app --cov-report=term-missing

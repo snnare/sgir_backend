@@ -11,11 +11,11 @@ def get_group_c_performance(db: Session) -> MySQLPerformanceMetrics:
     """
     try:
         status_res = db.execute(text("""
-            SELECT VARIABLE_NAME, VARIABLE_VALUE 
-            FROM performance_schema.global_status 
+            SELECT VARIABLE_NAME, VARIABLE_VALUE
+            FROM performance_schema.global_status
             WHERE LOWER(VARIABLE_NAME) IN (
-                'innodb_row_lock_waits', 'innodb_row_lock_time_avg', 
-                'innodb_buffer_pool_pages_dirty', 'innodb_buffer_pool_read_requests', 
+                'innodb_row_lock_waits', 'innodb_row_lock_time_avg',
+                'innodb_buffer_pool_pages_dirty', 'innodb_buffer_pool_read_requests',
                 'innodb_buffer_pool_reads'
             )
         """)).fetchall()

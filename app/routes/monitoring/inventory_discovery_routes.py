@@ -1,3 +1,4 @@
+import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,6 +17,7 @@ from app.services.monitoring.ssh_service import (
     run_server_integrated_file_discovery,
 )
 
+logger = logging.getLogger("inventory_discovery_routes")
 m2_router = APIRouter(dependencies=[Depends(get_current_user)])
 m3_router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -137,14 +139,13 @@ def discover_server_backups(
     current_user: User = Depends(get_current_user)
 ):
     """
-    Busca archivos físicos en TODO el servidor (todas sus instancias) y registra 
+    Busca archivos físicos en TODO el servidor (todas sus instancias) y registra
     automáticamente las ejecuciones en la tabla Respaldo.
     """
-    print(f"[DEBUG request] POST /sgir/v1/m3/inventory/discover-backups-server/{servidor_id}/{credencial_id}/{ruta_id}")
+    logger.debug("POST /sgir/v1/m3/inventory/discover-backups-server/%s/%s/%s", servidor_id, credencial_id, ruta_id)
     result = run_server_integrated_file_discovery(db, servidor_id, credencial_id, ruta_id, current_user.id_usuario)
-    print(f"[DEBUG discover_server_backups] Resultado del descubrimiento: {result}")
     if isinstance(result, list):
-        print(f"[DEBUG discover_server_backups] Cantidad de elementos en el listado (tamaño del array): {len(result)}")
+        logger.debug("discover_server_backups devolvió %d elementos", len(result))
     if isinstance(result, dict) and "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return result
@@ -163,13 +164,12 @@ def discover_custom_backups(
     Busca archivos físicos en TODO el servidor (todas sus instancias) con filtros
     personalizados de antigüedad (días) y búsqueda profunda (recursividad).
     """
-    print(f"[DEBUG request] POST /sgir/v1/m3/inventory/discover-backups-custom/{servidor_id}/{credencial_id}/{ruta_id}?days={days}&deep={deep}")
+    logger.debug("POST /sgir/v1/m3/inventory/discover-backups-custom/%s/%s/%s?days=%s&deep=%s", servidor_id, credencial_id, ruta_id, days, deep)
     result = run_custom_server_integrated_file_discovery(
         db, servidor_id, credencial_id, ruta_id, current_user.id_usuario, days=days, deep=deep
     )
-    print(f"[DEBUG discover_custom_backups] Resultado: {result}")
     if isinstance(result, list):
-        print(f"[DEBUG discover_custom_backups] Tamaño del array: {len(result)}")
+        logger.debug("discover_custom_backups devolvió %d elementos", len(result))
     if isinstance(result, dict) and "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return result
