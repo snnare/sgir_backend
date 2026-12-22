@@ -1,321 +1,19 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <title>Reporte de Respaldos Físicos de Bases de Datos - SGIR</title>
-    <link rel="shortcut icon" type="image/png" href="{{ favicon_url }}">
-    <style>
-        /* --- Paleta de Colores UAEMex --- */
-        :root {
-            --uaem-green: #004b36;         /* Verde Oscuro Institucional */
-            --uaem-green-medium: #0e634a;  /* Verde Medio */
-            --uaem-green-light: #f2f9f6;   /* Verde muy claro para filas cebra */
-            --uaem-green-soft: #e1efe9;    /* Verde suave para contenedores */
-            --uaem-gold: #b38628;          /* Oro/Dorado Institucional */
-            --uaem-gold-light: #fcf8ee;     /* Dorado muy claro */
-            --text-dark: #111827;          /* Gris oscuro casi negro */
-            --text-normal: #374151;        /* Gris principal */
-            --text-muted: #6b7280;         /* Gris atenuado */
-            --border-light: #e5e7eb;       /* Gris para bordes */
-        }
+{% extends "base_report.html" %}
 
-        /* --- Ajuste de Impresión A4 Profesional --- */
-        @page {
-            size: A4 landscape;
-            margin: 15mm 15mm 15mm 15mm;
-            @bottom-left {
-                content: "SGIR | Sistema de Gestión de Infraestructura y Respaldos";
-                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                font-size: 7.5pt;
-                color: var(--text-muted);
-                border-top: 1px solid var(--border-light);
-                padding-top: 5px;
-                width: 100%;
-            }
-            @bottom-right {
-                content: "Página " counter(page) " de " counter(pages);
-                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                font-size: 7.5pt;
-                color: var(--text-muted);
-                border-top: 1px solid var(--border-light);
-                padding-top: 5px;
-            }
-        }
+{% block title %}Reporte de Respaldos Físicos de Bases de Datos - SGIR{% endblock %}
+{% block page_size %}A4 landscape{% endblock %}
+{% block page_margin %}15mm 15mm 15mm 15mm{% endblock %}
+{% block header_title %}Reporte de Respaldos Físicos Descubiertos{% endblock %}
 
-        body {
-            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            color: var(--text-normal);
-            margin: 0;
-            padding: 0;
-            font-size: 9pt;
-            line-height: 1.4;
-            -webkit-print-color-adjust: exact;
-        }
-
-        /* --- Encabezado UAEMex --- */
-        .header-section {
-            border-bottom: 4px solid var(--uaem-green);
-            padding-bottom: 12px;
-            margin-bottom: 20px;
-            position: relative;
-        }
-
-        .header-decorator {
-            position: absolute;
-            bottom: -4px;
-            left: 0;
-            width: 150px;
-            height: 4px;
-            background-color: var(--uaem-gold);
-        }
-
-        .header-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .header-table td {
-            border: none;
-            padding: 0;
-            vertical-align: middle;
-        }
-
-        .title-container h1 {
-            color: var(--uaem-green);
-            font-size: 16pt;
-            font-weight: 800;
-            margin: 0;
-            letter-spacing: -0.5px;
-            text-transform: uppercase;
-        }
-
-        .title-container .dtic-label {
-            color: var(--uaem-gold);
-            font-size: 9pt;
-            font-weight: 700;
-            margin: 4px 0 0 0;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        .title-container .university-label {
-            color: var(--text-muted);
-            font-size: 8pt;
-            font-weight: 600;
-            margin: 2px 0 0 0;
-            text-transform: uppercase;
-            letter-spacing: 1.2px;
-        }
-
-        .logo-container {
-            text-align: right;
-        }
-
-        .logo-img {
-            max-height: 48px;
-            vertical-align: middle;
-        }
-
-        /* --- Panel de Información --- */
-        .info-panel {
-            background-color: var(--uaem-green-light);
-            border: 1px solid var(--uaem-green-soft);
-            border-left: 5px solid var(--uaem-green);
-            border-radius: 4px;
-            padding: 10px 15px;
-            margin-bottom: 20px;
-        }
-
-        .info-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .info-table td {
-            border: none;
-            padding: 2px 0;
-            font-size: 8pt;
-            vertical-align: middle;
-        }
-
-        .info-label {
-            font-weight: 700;
-            color: var(--uaem-green);
-            width: 15%;
-        }
-
-        .info-value {
-            color: var(--text-dark);
-            width: 35%;
-        }
-
-        .summary-badge-container {
-            margin-bottom: 12px;
-            text-align: right;
-        }
-        
-        .summary-badge {
-            display: inline-block;
-            background-color: var(--uaem-green-soft);
-            color: var(--uaem-green);
-            font-size: 8pt;
-            font-weight: 700;
-            padding: 4px 12px;
-            border-radius: 20px;
-            border: 1px solid var(--uaem-green-medium);
-        }
-
-        /* --- Tabla de Datos --- */
-        .inventory-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 5px;
-            page-break-inside: auto;
-        }
-
-        .inventory-table tr {
-            page-break-inside: avoid;
-            page-break-after: auto;
-        }
-
-        .inventory-table th {
-            background-color: var(--uaem-green);
-            color: #ffffff;
-            font-weight: 700;
-            text-transform: uppercase;
-            font-size: 7.5pt;
-            letter-spacing: 0.8px;
-            padding: 9px 12px;
-            border: 1px solid var(--uaem-green);
-            text-align: left;
-        }
-
-        .inventory-table th.align-right,
-        .inventory-table td.align-right {
-            text-align: right;
-        }
-
-        .inventory-table td {
-            padding: 8px 12px;
-            border: 1px solid var(--border-light);
-            font-size: 8pt;
-            vertical-align: middle;
-        }
-
-        /* Filas Cebra */
-        .inventory-table tbody tr:nth-child(even) {
-            background-color: var(--uaem-green-light);
-        }
-
-        .ip-address {
-            font-family: 'Courier New', Courier, monospace;
-            font-weight: 700;
-            color: var(--text-dark);
-            letter-spacing: -0.2px;
-        }
-
+{% block extra_styles %}
         .file-name {
             font-family: monospace;
             font-weight: 600;
             color: var(--uaem-green-medium);
         }
+{% endblock %}
 
-        .db-badge {
-            display: inline-block;
-            padding: 3px 8px;
-            font-size: 7pt;
-            font-weight: 800;
-            border-radius: 3px;
-            letter-spacing: 0.5px;
-        }
-
-        .db-mysql {
-            background-color: #f0f6ff;
-            color: #1e40af;
-            border-left: 2px solid #3b82f6;
-        }
-
-        .db-mongodb {
-            background-color: #f0fdf4;
-            color: #166534;
-            border-left: 2px solid #22c55e;
-        }
-
-        .db-oracle {
-            background-color: #fef2f2;
-            color: #991b1b;
-            border-left: 2px solid #ef4444;
-        }
-
-        .db-generic {
-            background-color: #f9fafb;
-            color: #374151;
-            border-left: 2px solid #9ca3af;
-        }
-
-        /* Badges de Estado de Ejecución */
-        .status-badge {
-            display: inline-block;
-            padding: 3px 8px;
-            font-size: 7pt;
-            font-weight: 800;
-            border-radius: 12px;
-            text-align: center;
-        }
-
-        .status-success {
-            background-color: #dcfce7;
-            color: #166534;
-            border: 1px solid #bbf7d0;
-        }
-
-        .status-failed {
-            background-color: #fee2e2;
-            color: #991b1b;
-            border: 1px solid #fecaca;
-        }
-
-        .total-row {
-            background-color: var(--uaem-gold-light) !important;
-            font-weight: bold;
-        }
-
-        .total-row td {
-            border-top: 2px solid var(--uaem-gold);
-            border-bottom: 2px solid var(--uaem-gold);
-            color: var(--uaem-green);
-            font-size: 8.5pt;
-            font-weight: 700;
-            padding: 10px 12px;
-        }
-
-        .total-label {
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-    </style>
-</head>
-<body>
-
-    <!-- Encabezado UAEMex / SGIR / DTIC -->
-    <div class="header-section">
-        <table class="header-table">
-            <tr>
-                <td class="title-container">
-                    <h1>Reporte de Respaldos Físicos Descubiertos</h1>
-                    <div class="dtic-label">Dirección de Tecnologías de la Información y Comunicaciones</div>
-                    <div class="university-label">Universidad Autónoma del Estado de México</div>
-                </td>
-                <td class="logo-container">
-                    {% if logo_url %}
-                        <img class="logo-img" src="{{ logo_url }}" alt="DTIC UAEMex Logo">
-                    {% endif %}
-                </td>
-            </tr>
-        </table>
-        <div class="header-decorator"></div>
-    </div>
-
+{% block content %}
     <!-- Panel de Información del Reporte -->
     <div class="info-panel">
         <table class="info-table">
@@ -339,14 +37,14 @@
         </span>
     </div>
 
-    <!-- Tabla de Datos del Inventario -->
-    <table class="inventory-table">
+    <!-- Tabla de Datos de Respaldos -->
+    <table class="data-table">
         <thead>
             <tr>
                 <th style="width: 20%;">Servidor / IP</th>
                 <th style="width: 15%;">Motor DBMS</th>
                 <th style="width: 28%;">Archivo de Respaldo</th>
-                <th style="width: 12%; text-align: right;">Tamaño Físico</th>
+                <th style="width: 12%;" class="align-right">Tamaño Físico</th>
                 <th style="width: 10%; text-align: center;">Ejecución</th>
                 <th style="width: 15%;">Fecha Descubrimiento</th>
             </tr>
@@ -389,7 +87,7 @@
                 </td>
             </tr>
             {% endfor %}
-            
+
             {% if backups %}
             <!-- Fila de Totales -->
             <tr class="total-row">
@@ -402,6 +100,4 @@
             {% endif %}
         </tbody>
     </table>
-
-</body>
-</html>
+{% endblock %}

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>{% block title %}Reporte - SGIR{% endblock %}</title>
+    {% if favicon_url %}
+    <link rel="shortcut icon" type="image/png" href="{{ favicon_url }}">
+    {% endif %}
+    <style>
+        /* --- Paleta Institucional UAEMex / SGIR --- */
+        :root {
+            --uaem-green: #004b36;
+            --uaem-green-medium: #0e634a;
+            --uaem-green-light: #f2f9f6;
+            --uaem-green-soft: #e1efe9;
+            --uaem-gold: #b38628;
+            --uaem-gold-light: #fcf8ee;
+            --text-dark: #111827;
+            --text-normal: #374151;
+            --text-muted: #6b7280;
+            --border-light: #e5e7eb;
+
+            /* Estados SRE / Alertas */
+            --color-healthy: #166534;
+            --bg-healthy: #f0fdf4;
+            --color-warning: #b45309;
+            --bg-warning: #fffbeb;
+            --color-stale: #b45309;
+            --bg-stale: #fffbeb;
+            --color-critical: #991b1b;
+            --bg-critical: #fef2f2;
+        }
+
+        /* --- Configuración de Impresión A4 --- */
+        @page {
+            size: {% block page_size %}A4{% endblock %};
+            margin: {% block page_margin %}20mm 15mm 20mm 15mm{% endblock %};
+            @bottom-left {
+                content: "{% block footer_left %}SGIR | Sistema de Gestión de Infraestructura y Respaldos - UAEMex{% endblock %}";
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 7.5pt;
+                color: var(--text-muted);
+                border-top: 1px solid var(--border-light);
+                padding-top: 5px;
+                width: 100%;
+            }
+            @bottom-right {
+                content: "Página " counter(page) " de " counter(pages);
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 7.5pt;
+                color: var(--text-muted);
+                border-top: 1px solid var(--border-light);
+                padding-top: 5px;
+            }
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            color: var(--text-normal);
+            margin: 0;
+            padding: 0;
+            font-size: 9pt;
+            line-height: 1.4;
+            -webkit-print-color-adjust: exact;
+        }
+
+        /* --- Encabezado --- */
+        .header-section {
+            border-bottom: 4px solid var(--uaem-green);
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .header-decorator {
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 150px;
+            height: 4px;
+            background-color: var(--uaem-gold);
+        }
+
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .header-table td {
+            border: none;
+            padding: 0;
+            vertical-align: middle;
+        }
+
+        .title-container h1 {
+            color: var(--uaem-green);
+            font-size: 16pt;
+            font-weight: 800;
+            margin: 0;
+            letter-spacing: -0.5px;
+            text-transform: uppercase;
+        }
+
+        .title-container .dtic-label {
+            color: var(--uaem-gold);
+            font-size: 8.5pt;
+            font-weight: 700;
+            margin: 4px 0 0 0;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }
+
+        .title-container .university-label {
+            color: var(--text-muted);
+            font-size: 8pt;
+            font-weight: 600;
+            margin: 2px 0 0 0;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .logo-container {
+            text-align: right;
+        }
+
+        .logo-img {
+            max-height: 48px;
+            vertical-align: middle;
+        }
+
+        /* --- Panel de Metadatos --- */
+        .info-panel {
+            background-color: var(--uaem-green-light);
+            border: 1px solid var(--uaem-green-soft);
+            border-left: 5px solid var(--uaem-green);
+            border-radius: 4px;
+            padding: 10px 15px;
+            margin-bottom: 20px;
+        }
+
+        .info-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .info-table td {
+            border: none;
+            padding: 2px 0;
+            font-size: 8pt;
+            vertical-align: middle;
+        }
+
+        .info-label {
+            font-weight: 700;
+            color: var(--uaem-green);
+            width: 18%;
+        }
+
+        .info-value {
+            color: var(--text-dark);
+            width: 32%;
+        }
+
+        /* --- Títulos de Sección --- */
+        .section-title {
+            color: var(--uaem-green);
+            font-size: 11pt;
+            font-weight: 800;
+            text-transform: uppercase;
+            border-bottom: 2px solid var(--uaem-green-soft);
+            padding-bottom: 4px;
+            margin-top: 22px;
+            margin-bottom: 10px;
+            page-break-after: avoid;
+        }
+
+        /* --- Tarjetas KPI --- */
+        .kpi-container {
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+        .kpi-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 10px 0;
+        }
+
+        .kpi-card {
+            background-color: #fafafa;
+            border: 1px solid var(--border-light);
+            border-radius: 4px;
+            padding: 10px;
+            text-align: center;
+            width: 25%;
+        }
+
+        .kpi-value {
+            font-size: 14pt;
+            font-weight: 800;
+            color: var(--uaem-green);
+            margin: 0;
+        }
+
+        .kpi-label {
+            font-size: 7.5pt;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+
+        /* --- Badge de Resumen Superior --- */
+        .summary-badge-container {
+            margin-bottom: 12px;
+            text-align: right;
+        }
+
+        .summary-badge {
+            display: inline-block;
+            background-color: var(--uaem-green-soft);
+            color: var(--uaem-green);
+            font-size: 8pt;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 20px;
+            border: 1px solid var(--uaem-green-medium);
+        }
+
+        /* --- Tablas de Datos --- */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+            page-break-inside: auto;
+        }
+
+        .data-table tr {
+            page-break-inside: avoid;
+            page-break-after: auto;
+        }
+
+        .data-table th {
+            background-color: var(--uaem-green);
+            color: #ffffff;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 7.5pt;
+            letter-spacing: 0.5px;
+            padding: 8px 10px;
+            border: 1px solid var(--uaem-green);
+            text-align: left;
+        }
+
+        .data-table td {
+            padding: 7px 10px;
+            border: 1px solid var(--border-light);
+            font-size: 8pt;
+            vertical-align: middle;
+        }
+
+        .data-table th.align-right,
+        .data-table td.align-right {
+            text-align: right;
+        }
+
+        .data-table tbody tr:nth-child(even) {
+            background-color: var(--uaem-green-light);
+        }
+
+        .ip-address {
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: 700;
+            color: var(--text-dark);
+            letter-spacing: -0.2px;
+        }
+
+        /* --- Badges de Motores DBMS --- */
+        .db-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            font-size: 7pt;
+            font-weight: 800;
+            border-radius: 3px;
+            letter-spacing: 0.4px;
+        }
+
+        .db-mysql { background-color: #f0f6ff; color: #1e40af; border-left: 3px solid #3b82f6; }
+        .db-mongodb { background-color: #f0fdf4; color: #166534; border-left: 3px solid #22c55e; }
+        .db-oracle { background-color: #fef2f2; color: #991b1b; border-left: 3px solid #ef4444; }
+        .db-generic { background-color: #f9fafb; color: #374151; border-left: 3px solid #9ca3af; }
+
+        /* --- Badges de Estado --- */
+        .status-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            font-size: 7pt;
+            font-weight: 800;
+            border-radius: 30px;
+            text-transform: uppercase;
+        }
+
+        .status-healthy,
+        .status-success {
+            background-color: var(--bg-healthy);
+            color: var(--color-healthy);
+            border: 1px solid var(--color-healthy);
+        }
+
+        .status-warning,
+        .status-stale {
+            background-color: var(--bg-warning);
+            color: var(--color-warning);
+            border: 1px solid var(--color-warning);
+        }
+
+        .status-critical,
+        .status-failed {
+            background-color: var(--bg-critical);
+            color: var(--color-critical);
+            border: 1px solid var(--color-critical);
+        }
+
+        /* --- Fila de Totales --- */
+        .total-row {
+            background-color: var(--uaem-gold-light) !important;
+            font-weight: bold;
+        }
+
+        .total-row td {
+            border-top: 2px solid var(--uaem-gold);
+            border-bottom: 2px solid var(--uaem-gold);
+            color: var(--uaem-green);
+            font-size: 8.5pt;
+            font-weight: 700;
+            padding: 10px 12px;
+        }
+
+        .total-label {
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .page-break {
+            page-break-before: always;
+        }
+
+        {% block extra_styles %}{% endblock %}
+    </style>
+</head>
+<body>
+
+    <!-- Encabezado UAEMex / SGIR / DTIC -->
+    <div class="header-section">
+        <table class="header-table">
+            <tr>
+                <td class="title-container">
+                    <h1>{% block header_title %}Reporte SGIR{% endblock %}</h1>
+                    <div class="dtic-label">Dirección de Tecnologías de la Información y Comunicaciones</div>
+                    <div class="university-label">Universidad Autónoma del Estado de México</div>
+                </td>
+                <td class="logo-container">
+                    {% if logo_url %}
+                        <img class="logo-img" src="{{ logo_url }}" alt="DTIC UAEMex Logo">
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+        <div class="header-decorator"></div>
+    </div>
+
+    {% block content %}{% endblock %}
+
+</body>
+</html>

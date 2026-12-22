@@ -14,10 +14,21 @@ from app.core.enums import EstadoGeneral
 from app.db.postgres.postgres_connection import get_db as get_pg_db
 from app.models.infrastructure_models import DBMS, BaseDeDatos, InstanciaDBMS, NivelCriticidad, Servidor
 from app.models.monitoring_persistence_models import Alerta, Metrica, Monitoreo, NivelAlerta
-from app.models.user_models import UserStatus
+from app.models.user_models import User, UserStatus
 from app.services.monitoring.ssh_service import LIVE_METRICS_CACHE
 
 router = APIRouter(tags=["Reports"], dependencies=[Depends(get_current_user)])
+
+
+def _format_user_label(current_user: User, suffix: str = "") -> str:
+    """Builds a readable generator label from the authenticated user."""
+    full_name = f"{getattr(current_user, 'nombres', '')} {getattr(current_user, 'apellidos', '')}".strip()
+    email = getattr(current_user, "email", "")
+    if full_name and email:
+        base = f"{full_name} ({email})"
+    else:
+        base = full_name or email or "Administrador de Sistemas (DTIC)"
+    return f"{base}{suffix}"
 
 
 def _format_dbms_display(nombre_dbms: str, version: str) -> str:
@@ -82,7 +93,10 @@ def _query_active_databases(db: Session) -> tuple[list[dict], float]:
 
 
 @router.get("/assets/pdf")
-def get_assets_pdf(db: Session = Depends(get_pg_db)):
+def get_assets_pdf(
+    db: Session = Depends(get_pg_db),
+    current_user: User = Depends(get_current_user),
+):
     """Sincroniza en tiempo real las bases de datos y genera un reporte PDF A4."""
     try:
         from app.services.infrastructure.inventory_sync_service import run_bulk_inventory_sync
@@ -96,7 +110,11 @@ def get_assets_pdf(db: Session = Depends(get_pg_db)):
     try:
         from app.services.reports.pdf_service import generate_db_inventory_pdf
 
-        pdf_bytes = generate_db_inventory_pdf(databases_data, total_size, "Administrador de Sistemas (DTIC)")
+        pdf_bytes = generate_db_inventory_pdf(
+            databases_data,
+            total_size,
+            _format_user_label(current_user),
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar el reporte PDF: {e}")
 
@@ -108,7 +126,10 @@ def get_assets_pdf(db: Session = Depends(get_pg_db)):
 
 
 @router.get("/assets/pdf-offline")
-def get_assets_pdf_offline(db: Session = Depends(get_pg_db)):
+def get_assets_pdf_offline(
+    db: Session = Depends(get_pg_db),
+    current_user: User = Depends(get_current_user),
+):
     """Genera un reporte PDF A4 consultando directamente la CMDB local (Offline)."""
     databases_data, total_size = _query_active_databases(db)
 
@@ -118,7 +139,7 @@ def get_assets_pdf_offline(db: Session = Depends(get_pg_db)):
         pdf_bytes = generate_db_inventory_pdf(
             databases_data,
             total_size,
-            "Administrador de Sistemas (DTIC) - Reporte Offline",
+            _format_user_label(current_user, " - Offline"),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar el reporte PDF offline: {e}")
@@ -149,7 +170,10 @@ def get_assets_csv(db: Session = Depends(get_pg_db)):
 
 
 @router.get("/assets/sre-pdf-offline")
-def get_assets_sre_pdf_offline(db: Session = Depends(get_pg_db)):
+def get_assets_sre_pdf_offline(
+    db: Session = Depends(get_pg_db),
+    current_user: User = Depends(get_current_user),
+):
     """Genera un reporte PDF consolidado general de SRE de forma offline sin consultas N+1."""
     servidores_db = (
         db.query(Servidor, NivelCriticidad)
@@ -224,7 +248,12 @@ def get_assets_sre_pdf_offline(db: Session = Depends(get_pg_db)):
         )
 
     total_alerts = db.query(Alerta).filter(Alerta.id_estado_alerta == EstadoGeneral.ABIERTA).count()
-    databases_raw, _ = _query_active_databases(db)
+    total_instancias = (
+        db.query(InstanciaDBMS)
+        .filter(InstanciaDBMS.id_estado_instancia == EstadoGeneral.ACTIVO)
+        .count()
+    )
+    databases_raw, total_db_size = _query_active_databases(db)
     databases_data = [
         {
             "ip": d["ip"],
@@ -242,7 +271,9 @@ def get_assets_sre_pdf_offline(db: Session = Depends(get_pg_db)):
             servidores=servidores_data,
             databases=databases_data,
             total_alerts=total_alerts,
-            usuario_nombre="Administrador de Sistemas (SRE)",
+            usuario_nombre=_format_user_label(current_user),
+            total_instancias=total_instancias,
+            peso_total_db=total_db_size,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar el reporte general SRE PDF: {e}")
@@ -255,7 +286,10 @@ def get_assets_sre_pdf_offline(db: Session = Depends(get_pg_db)):
 
 
 @router.get("/assets/sre-sla-pdf")
-def get_assets_sre_sla_pdf(db: Session = Depends(get_pg_db)):
+def get_assets_sre_sla_pdf(
+    db: Session = Depends(get_pg_db),
+    current_user: User = Depends(get_current_user),
+):
     """Genera un reporte PDF consolidado mensual de SLA e incidentes sin consultas N+1."""
     servidores_db = db.query(Servidor).filter(Servidor.id_estado_servidor == EstadoGeneral.ACTIVO).all()
 
@@ -341,7 +375,7 @@ def get_assets_sre_sla_pdf(db: Session = Depends(get_pg_db)):
             total_incidents=total_incidents,
             total_days=total_days,
             lowest_sla_srv=lowest_sla_name if lowest_sla_name != "N/D" else "Ninguno",
-            usuario_nombre="Administrador SRE (DTIC UAEMex)",
+            usuario_nombre=_format_user_label(current_user),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar el reporte SRE SLA PDF: {e}")
@@ -354,7 +388,10 @@ def get_assets_sre_sla_pdf(db: Session = Depends(get_pg_db)):
 
 
 @router.get("/backups/pdf")
-def get_backups_pdf(db: Session = Depends(get_pg_db)):
+def get_backups_pdf(
+    db: Session = Depends(get_pg_db),
+    current_user: User = Depends(get_current_user),
+):
     """Sincroniza respaldos y genera el reporte PDF en formato A4 landscape."""
     try:
         from app.services.infrastructure.inventory_sync_service import run_bulk_inventory_sync
@@ -371,7 +408,11 @@ def get_backups_pdf(db: Session = Depends(get_pg_db)):
     try:
         from app.services.reports.pdf_service import generate_backup_report_pdf
 
-        pdf_bytes = generate_backup_report_pdf(backups_data, total_size, "Administrador de Sistemas (DTIC)")
+        pdf_bytes = generate_backup_report_pdf(
+            backups_data,
+            total_size,
+            _format_user_label(current_user),
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar el reporte PDF de respaldos: {e}")
 
@@ -383,7 +424,10 @@ def get_backups_pdf(db: Session = Depends(get_pg_db)):
 
 
 @router.get("/backups/pdf-offline")
-def get_backups_pdf_offline(db: Session = Depends(get_pg_db)):
+def get_backups_pdf_offline(
+    db: Session = Depends(get_pg_db),
+    current_user: User = Depends(get_current_user),
+):
     """Genera un reporte PDF de respaldos consultando directamente PostgreSQL local (Offline)."""
     from app.services.backups.backup_crud import get_historial_respaldos_enriquecido
 
@@ -396,7 +440,7 @@ def get_backups_pdf_offline(db: Session = Depends(get_pg_db)):
         pdf_bytes = generate_backup_report_pdf(
             backups_data,
             total_size,
-            "Administrador de Sistemas (DTIC) - Reporte Offline",
+            _format_user_label(current_user, " - Offline"),
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar el reporte PDF offline de respaldos: {e}")
